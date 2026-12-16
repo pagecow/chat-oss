@@ -6,7 +6,7 @@
 // streamCloudChat in ./cloud — see the branch in streamChat(). cloud.ts imports
 // only TYPES from this module (erased at compile time), so there's no runtime
 // circular dependency.
-import { streamCloudChat, isCloudModel, isBannedModel, getCloudModelGate, CloudProxyError } from './cloud';
+import { streamCloudChat, isCloudModel, isBannedModel } from './cloud';
 // The user's own API-key models (Settings → API Keys) route to their provider's
 // endpoint via Rust, NOT the local daemon or the cloud proxy. Type-only + a
 // runtime branch below; apiKeys/customChat import only TYPES from here, so no cycle.
@@ -681,19 +681,10 @@ export async function* streamChat(
         return;
     }
 
-    // Ollama Cloud tags ("glm-5.2:cloud", "gpt-oss:120b-cloud") route NATIVELY,
-    // gated on a paid ChatOSS plan. Unlike the OpenRouter proxy there's no server
-    // to reject a free user, so enforce the gate CLIENT-side here before any
-    // request fires — thrown as a CloudProxyError so the chat engines render the
-    // same upgrade prompt they already show for OpenRouter.
+    // Ollama Cloud tags ("glm-5.2:cloud", "gpt-oss:120b-cloud") route NATIVELY and
+    // are FREE — no ChatOSS account or plan is involved. They run on the user's own
+    // Ollama account (signed into the Ollama app, or a manual Ollama API key).
     if (isOllamaCloudModel(options.model)) {
-        if (getCloudModelGate() === 'none') {
-            throw new CloudProxyError({
-                status: 402,
-                message: 'Ollama Cloud models need a paid ChatOSS plan. Upgrade to run them.',
-                upgrade: true,
-            });
-        }
         // With a manual Ollama API key, talk to ollama.com directly (works even
         // when the desktop app isn't signed in). Without one, fall through to the
         // local daemon path below, which proxies `:cloud` for the signed-in account.

@@ -744,7 +744,6 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
     if (!open) return null;
 
-    const isPaid = !!cloudStatus && cloudStatus.tier.id !== 'free';
     // BYOK lifetime device-limit state (from /api/me/status): a lifetime-unlock
     // owner whose device is beyond the unlock's device limit is soft-locked as
     // Free. The panels below branch on this to EXPLAIN the lock (the user did
@@ -1886,68 +1885,6 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     };
 
     const renderApiKeys = () => {
-        if (!cloudConfigured) {
-            return (
-                <div className="settings-panel-inner">
-                    <h2 className="settings-panel-title">API Keys</h2>
-                    <p className="field-hint">Cloud isn’t available in this build, so API keys can’t be used here.</p>
-                </div>
-            );
-        }
-        if (!cloudStatus) {
-            return (
-                <div className="settings-panel-inner">
-                    <h2 className="settings-panel-title">API Keys</h2>
-                    <div className="settings-locked">
-                        <p>Bring your own API keys with a paid plan.</p>
-                        <p className="field-hint">
-                            Sign in to add your own OpenAI-compatible providers.
-                        </p>
-                        <button type="button" className="modal-save" onClick={onSignIn}>
-                            Sign in
-                        </button>
-                    </div>
-                </div>
-            );
-        }
-        if (!isPaid) {
-            // A lifetime-BYOK owner whose device is beyond the unlock's device
-            // limit hits this same Free gate — explain WHY instead of upselling
-            // them (they already paid). Device management lives on the web
-            // account page's Billing tab.
-            if (byokOverLimit) {
-                return (
-                    <div className="settings-panel-inner">
-                        <h2 className="settings-panel-title">API Keys</h2>
-                        <div className="settings-locked">
-                            <p>This device isn’t registered for BYOK.</p>
-                            <p className="field-hint">
-                                Your lifetime unlock covers up to {byokDeviceLimit} devices — {byokDeviceCount} are
-                                registered. Remove one at chatoss.ai/account → Billing to free a slot.
-                            </p>
-                            <button type="button" className="modal-save" onClick={openBilling}>
-                                Manage devices
-                            </button>
-                        </div>
-                    </div>
-                );
-            }
-            return (
-                <div className="settings-panel-inner">
-                    <h2 className="settings-panel-title">API Keys</h2>
-                    <div className="settings-locked">
-                        <p>Your own API keys are a paid feature.</p>
-                        <p className="field-hint">
-                            Upgrade to connect your own cloud providers (OpenAI, Anthropic, OpenRouter, …). Servers on
-                            your own machine — KoboldCPP, LM Studio, llama.cpp — are free in the Local Servers tab.
-                        </p>
-                        <button type="button" className="modal-save" onClick={openAccount}>
-                            Upgrade
-                        </button>
-                    </div>
-                </div>
-            );
-        }
         return (
             <div className="settings-panel-inner">
                 <h2 className="settings-panel-title">API Keys</h2>
@@ -1955,8 +1892,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 {/* ── Ollama Cloud: native `:cloud` models (auto via the desktop app, or a manual key) ── */}
                 <span className="field-label">Ollama Cloud</span>
                 <span className="field-hint">
-                    With a paid plan, your Ollama Cloud models work automatically when you’re signed into the Ollama
-                    app. Or paste an Ollama API key to use them without it.
+                    Your Ollama Cloud models are free to use: they work automatically when you’re signed into the
+                    Ollama app. Or paste an Ollama API key to use them without it.
                 </span>
                 <label className="field apikey-field">
                     <span className="field-label" style={{ fontWeight: 400 }}>Ollama API key</span>

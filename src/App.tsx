@@ -3270,8 +3270,10 @@ const App: React.FC = () => {
         void import('./lib/chatApi').then(({ setDefaultChatModel, setAppChatModels }) => {
             setDefaultChatModel(modelName);
             const local = models.map((model) => {
+                // Ollama `:cloud` tags run on the user's own Ollama account and are
+                // free in ChatOSS, so they're always available to an app.
                 const isCloud = !!model.isCloud || /[:-]cloud$/i.test(model.name);
-                const available = !isCloud || (cloudSignedIn && cloudGate !== 'none');
+                const available = true;
                 // Surface the reasoning/effort levels this model accepts, so an
                 // app picker can show an effort selector only for thinking models
                 // and offer exactly the levels the model supports. Local models
@@ -3289,7 +3291,6 @@ const App: React.FC = () => {
                     capabilities: [...(model.capabilities ?? [])],
                     contextLength: model.contextLength ?? null,
                     available,
-                    ...(available ? {} : { unavailableReason: 'Cloud models need a paid ChatOSS plan.' }),
                     ...(localEffort ? { effort: localEffort } : {}),
                 };
             });

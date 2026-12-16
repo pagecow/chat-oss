@@ -3,8 +3,10 @@
 // OpenRouter proxy (lib/cloud.ts) and the user's OpenAI-compatible BYO keys
 // (lib/apiKeys.ts + lib/customChat.ts).
 //
-// There are TWO ways a cloud `:cloud` model reaches Ollama's cloud, both gated on
-// a paid ChatOSS plan (enforced in streamChat via cloud.ts's getCloudModelGate):
+// There are TWO ways a cloud `:cloud` model reaches Ollama's cloud. Both are FREE
+// in ChatOSS (open source since v1.38.0): no ChatOSS account or plan is checked
+// — only the user's own Ollama account matters. (The ChatOSS Cloud / OpenRouter
+// proxy in lib/cloud.ts is the one remaining paid path.)
 //   1. AUTOMATIC — the user is signed into the Ollama desktop app (`ollama signin`).
 //      The LOCAL daemon (http://localhost:11434) then proxies `:cloud` models to
 //      the signed-in account transparently. No key here; ChatOSS just talks to the

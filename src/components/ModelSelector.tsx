@@ -195,10 +195,6 @@ const cloudModelLabel = (id: string) => {
     return slash === -1 ? id : id.slice(slash + 1);
 };
 
-// An Ollama Cloud tag (":cloud"/"-cloud"; App.tsx flags them isCloud). Runs in
-// Ollama's cloud on a paid ChatOSS plan, so it's gated like an OpenRouter row.
-const isOllamaCloudRow = (model: OllamaModel): boolean => !!model.isCloud || isOllamaCloudModel(model.name);
-
 // Family label for the trigger: the family name with a capital first letter,
 // Family label for the trigger. Prefers the model's GGUF basename (general.basename
 // from /api/show) when available — it carries the model's original casing, so
@@ -464,7 +460,6 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
     // the cloud model id).
     const unifiedRows = useMemo<PickerRow[]>(() => {
         const local: PickerRow[] = filteredModels
-            .filter((model) => !(showLockedCloud && isOllamaCloudRow(model)))
             .map((model) => ({
                 kind: 'local',
                 id: model.name,
@@ -513,13 +508,9 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
             (model) => model.name.toLowerCase().includes(needle) || model.id.toLowerCase().includes(needle),
         );
     }, [showLockedCloud, cloudModels, cloudFullCatalog, query]);
-    const lockedOllamaCloud = useMemo(
-        () => (showLockedCloud ? filteredModels.filter(isOllamaCloudRow) : []),
-        [showLockedCloud, filteredModels],
-    );
     const showLockedGroup =
         showLockedCloud &&
-        (query.trim().length === 0 || lockedCloudModels.length + lockedOllamaCloud.length > 0);
+        (query.trim().length === 0 || lockedCloudModels.length > 0);
     const lockedRowTitle = (label: string) =>
         cloudSignedIn
             ? `Choose a paid plan to use ${label}`
@@ -691,7 +682,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
         const natural = Math.ceil(popover.getBoundingClientRect().width);
         popover.style.width = held;
         setFrozenWidth((current) => (current !== null && current >= natural ? current : natural));
-    }, [open, panel, filtering, filteredModels, visibleCloudModels, visibleCustomRows, lockedCloudModels, lockedOllamaCloud, pullEntries]);
+    }, [open, panel, filtering, filteredModels, visibleCloudModels, visibleCustomRows, lockedCloudModels, pullEntries]);
 
     const popoverStyle: React.CSSProperties | undefined =
         shiftLeft !== null || frozenWidth !== null
@@ -1074,19 +1065,18 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
                             const model = row.local;
 
                             // Ollama Cloud models (":cloud"/"-cloud" tags, flagged
-                            // isCloud) run in Ollama's cloud on a paid ChatOSS plan —
-                            // gate them EXACTLY like OpenRouter cloud rows: clickable
-                            // when allowed, else dimmed with a hover Upgrade affordance.
+                            // isCloud) run on the user's own Ollama account and are
+                            // FREE in ChatOSS — never gated on a ChatOSS plan, so the
+                            // row is always selectable.
                             if (model.isCloud || isOllamaCloudModel(model.name)) {
-                                const allowed = canRunCloud;
                                 const cloudCtx = formatContextLength(model.contextLength);
                                 return (
                                     <button
                                         key={`local:${model.name}`}
                                         type="button"
-                                        className={`model-row selectable cloud-row ollama-cloud-row ${isActive ? 'active' : ''} ${allowed ? '' : 'disabled'}`}
-                                        onClick={() => (allowed ? handleSelect(model.name) : undefined)}
-                                        title={allowed ? model.name : 'Upgrade your plan to run cloud models'}
+                                        className={`model-row selectable cloud-row ollama-cloud-row ${isActive ? 'active' : ''}`}
+                                        onClick={() => handleSelect(model.name)}
+                                        title={model.name}
                                     >
                                         <span className="model-check" aria-hidden="true">
                                             {isActive ? '✓' : ''}
@@ -1114,43 +1104,27 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
                                             <CapabilityBadges capabilities={model.capabilities} />
                                         </div>
                                         <span className="model-row-actions">
-                                            {/* Runnable Ollama-cloud rows mirror the local row's hover
-                                                Delete (onDelete uninstalls the :cloud manifest). Locked
-                                                rows keep the Upgrade CTA instead — the two share the
-                                                single right-anchored action slot, so only one shows. */}
-                                            {allowed ? (
-                                                <span
-                                                    className="row-action danger"
-                                                    role="button"
-                                                    tabIndex={0}
-                                                    title={`Delete ${model.name}`}
-                                                    onClick={(event) => {
+                                            {/* Ollama-cloud rows mirror the local row's hover Delete
+                                                (onDelete uninstalls the :cloud manifest). */}
+                                            <span
+                                                className="row-action danger"
+                                                role="button"
+                                                tabIndex={0}
+                                                title={`Delete ${model.name}`}
+                                                onClick={(event) => {
+                                                    event.stopPropagation();
+                                                    onDelete(model.name);
+                                                }}
+                                                onKeyDown={(event) => {
+                                                    if (event.key === 'Enter' || event.key === ' ') {
+                                                        event.preventDefault();
                                                         event.stopPropagation();
                                                         onDelete(model.name);
-                                                    }}
-                                                    onKeyDown={(event) => {
-                                                        if (event.key === 'Enter' || event.key === ' ') {
-                                                            event.preventDefault();
-                                                            event.stopPropagation();
-                                                            onDelete(model.name);
-                                                        }
-                                                    }}
-                                                >
-                                                    Delete
-                                                </span>
-                                            ) : (
-                                                <span
-                                                    className="row-action"
-                                                    role="button"
-                                                    tabIndex={0}
-                                                    onClick={(event) => {
-                                                        event.stopPropagation();
-                                                        onUpgrade?.();
-                                                    }}
-                                                >
-                                                    Upgrade
-                                                </span>
-                                            )}
+                                                    }
+                                                }}
+                                            >
+                                                Delete
+                                            </span>
                                             <span className="row-cloud" title="Runs in the cloud" aria-hidden="true">
                                                 <CloudIcon />
                                             </span>
@@ -1280,8 +1254,8 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
                                     {cloudSignedIn ? (
                                         <>
                                             <p>
-                                                <strong>Choose a paid plan to use cloud models.</strong> Local models
-                                                stay free.
+                                                <strong>Choose a paid plan to use ChatOSS Cloud models.</strong> Local,
+                                                Ollama Cloud and your own API-key models stay free.
                                             </p>
                                             <div className="model-cloud-unlock-actions">
                                                 <button
@@ -1296,8 +1270,8 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
                                     ) : (
                                         <>
                                             <p>
-                                                <strong>Create an account and choose a paid plan to use cloud models.</strong>{' '}
-                                                Local models stay free.
+                                                <strong>Create an account and choose a paid plan to use ChatOSS Cloud models.</strong>{' '}
+                                                Local, Ollama Cloud and your own API-key models stay free.
                                             </p>
                                             <div className="model-cloud-unlock-actions">
                                                 <button
@@ -1335,43 +1309,6 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
                                             <div className="model-row-main">
                                                 <span className="model-row-head">
                                                     <span className="model-row-name">{label}</span>
-                                                    {ctx && (
-                                                        <>
-                                                            <span className="model-row-dot" aria-hidden="true">·</span>
-                                                            <span className="model-row-dim">{ctx}</span>
-                                                        </>
-                                                    )}
-                                                </span>
-                                            </div>
-                                            <span className="model-row-actions">
-                                                <span className="row-cloud" aria-hidden="true">
-                                                    <CloudIcon />
-                                                </span>
-                                            </span>
-                                        </div>
-                                    );
-                                })}
-                                {lockedOllamaCloud.map((model) => {
-                                    const ctx = formatContextLength(model.contextLength);
-                                    const isActive = model.name === activeModel;
-                                    return (
-                                        <div
-                                            key={`locked-ollama:${model.name}`}
-                                            className={`model-row cloud-row ollama-cloud-row disabled locked-row ${isActive ? 'active' : ''}`}
-                                            title={lockedRowTitle(model.name)}
-                                            aria-disabled="true"
-                                        >
-                                            <span className="model-check" aria-hidden="true">
-                                                {isActive ? '✓' : ''}
-                                            </span>
-                                            <div className="model-row-main">
-                                                <span className="model-row-head">
-                                                    <span className="model-row-ollama-logo" aria-hidden="true">
-                                                        <OllamaLogo />
-                                                    </span>
-                                                    <span className="model-row-name">{model.name}</span>
-                                                    <span className="model-row-dot" aria-hidden="true">·</span>
-                                                    <span className="model-row-dim">cloud</span>
                                                     {ctx && (
                                                         <>
                                                             <span className="model-row-dot" aria-hidden="true">·</span>

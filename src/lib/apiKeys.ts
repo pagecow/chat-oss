@@ -79,10 +79,11 @@ const normalize = (entry: CustomProvider): CustomProvider => ({
     local: entry.local === true ? true : undefined,
 });
 
-// True when the URL targets THIS machine or the private LAN — the boundary that
-// keeps free Local Servers from doubling as a free proxy for arbitrary cloud
-// APIs. Loopback, RFC-1918 ranges, *.localhost, and Docker's host alias
-// qualify; public DNS names and public IPs do not.
+// True when the URL targets THIS machine or the private LAN — what separates a
+// Local Server (Settings → Local Servers, no key needed) from a remote provider
+// (Settings → API Keys). Both are free; this only keeps each in the right tab.
+// Loopback, RFC-1918 ranges, *.localhost, and Docker's host alias qualify;
+// public DNS names and public IPs do not.
 export const isPrivateHostUrl = (raw: string): boolean => {
     try {
         const url = new URL((raw || '').trim());

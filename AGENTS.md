@@ -4702,6 +4702,16 @@ no-op-returning — the old unconditional return cleared the composer and swallo
 
 ## ☁️ Ollama cloud models + web search (signed-in accounts)
 
+> **🔴 FREE since v1.38.0 (2026-12-16, the open-source release) — this supersedes every "gated on a paid
+> ChatOSS plan" statement below.** Ollama Cloud (`:cloud` tags, via the signed-in Ollama app or a manual
+> Ollama API key) and BYOK API keys (Settings → API Keys) need NO ChatOSS account or plan: `streamChat` no longer
+> reads `getCloudModelGate()` for `:cloud`, `ModelSelector` never locks/dims an Ollama row (the
+> `lockedOllamaCloud` group is gone), Settings → API Keys has no sign-in/plan lock screen, and chat-API apps see
+> `:cloud` models as `available`. Only **ChatOSS Cloud** (the OpenRouter proxy at chatoss.ai, `isCloudModel` ids)
+> keeps its gate (`canRunCloud`, `cloudGate`). `lib/freeOllamaCloudByok.test.ts` pins all of this — if you
+> re-gate either path, that test must change deliberately. `isPrivateHostUrl` still scopes **Local Servers** to
+> private hosts (the "free path" invariant below is now only a UI separation: remote providers go in API Keys).
+
 > **🔴 Re-enabled + extended (2026-07-15, v0.4.0) — read this FIRST; the bullets below describe the original
 > 2026-07-01 design.** Sprint 4 (`36efdc0`) had restricted Ollama Cloud (forced `:cloud` through the OpenRouter
 > proxy + filtered it out of the picker). That's reverted and extended:
@@ -4709,14 +4719,14 @@ no-op-returning — the old unconditional return cleared the composer and swallo
 >   `/api/chat` proxy; Ollama `:cloud` tags (`isOllamaCloudModel`, `lib/ollamaCloud.ts`) → **native** — the
 >   signed-in local daemon, OR a **manual Ollama API key** straight to `ollama.com/api/chat` (it reuses the
 >   `custom_chat_stream` Rust byte-pipe; the NATIVE NDJSON stream is parsed in `ollamaCloud.ts`).
-> - **Now ALSO gated on a paid ChatOSS plan** (not just Ollama sign-in). The proxy enforces OpenRouter
+> - **(Superseded in v1.38.0 — now free, see the note above.) Was ALSO gated on a paid ChatOSS plan** (not just Ollama sign-in). The proxy enforces OpenRouter
 >   server-side; the native daemon path has no proxy, so `streamChat` enforces it CLIENT-side via
 >   `getCloudModelGate()` (`cloud.ts`, mirrored from `App.tsx`'s `cloudStatus`) — free users are blocked with a
 >   `CloudProxyError` (rendered as the usual upgrade prompt) and the picker dims Ollama-cloud rows with an
 >   Upgrade button (`ModelSelector`), exactly like OpenRouter. `:cloud` no longer routes to the proxy.
 > - **Settings → API Keys has two sections:** "Ollama Cloud" (explainer + optional Ollama API key, stored via
 >   `saveOllamaCloudKey` in `lib/ollamaCloud.ts`) and "OpenAI-Compatible API Keys" (the BYO providers). Both sit
->   behind the existing paid gate in `renderApiKeys` — which now lists only NON-local providers.
+>   behind the existing paid gate in `renderApiKeys` (removed in v1.38.0 — the tab is open to everyone) — which now lists only NON-local providers.
 > - **Settings → Local Servers (added v1.6.0) is the FREE sibling tab** — no sign-in, no plan. It holds the
 >   "Ollama server URL" field (moved out of General) plus "Local OpenAI-compatible servers" (KoboldCPP, LM
 >   Studio, llama.cpp, vLLM, …). Local servers are ordinary `CustomProvider` rows with `local: true` in the

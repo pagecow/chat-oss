@@ -92,7 +92,9 @@ console.log('3 — the model picker greys cloud models out with the unlock push'
     // Runnable-list gating: cloud rows only for users who can run them, and
     // Ollama Cloud tags move to the locked group for everyone else.
     ok(selector.includes('cloudEnabled && canRunCloud\n'), 'saved cloud rows join the runnable list only when runnable');
-    ok(selector.includes('.filter((model) => !(showLockedCloud && isOllamaCloudRow(model)))'), 'locked Ollama Cloud tags leave the runnable list');
+    // Ollama Cloud tags are FREE (no ChatOSS plan) — they are never locked.
+    ok(!selector.includes('isOllamaCloudRow'), 'Ollama Cloud tags are never moved to the locked group');
+    ok(!selector.includes('lockedOllamaCloud'), 'there is no locked Ollama Cloud group');
 
     // The pushes.
     const unlockIdx = selector.indexOf('<div className="model-cloud-unlock">');
@@ -105,7 +107,7 @@ console.log('3 — the model picker greys cloud models out with the unlock push'
     ok(unlock.includes('Choose a plan'), 'signed in: "Choose a plan"');
     ok(unlock.includes('onClick={unlockChoosePlan}'), '"Choose a plan" wired');
     ok(unlock.includes('paid plan'), 'copy says a paid plan is needed');
-    ok(unlock.includes('Local models'), 'copy reassures local models stay free');
+    ok(unlock.includes('Ollama Cloud'), 'copy reassures local, Ollama Cloud and API-key models stay free');
     ok(selector.includes('void startCloudSignup();'), 'Create account → startCloudSignup');
     ok(selector.includes('if (onUpgrade) onUpgrade();\n        else void openCloudAccountPage();'), 'Choose a plan → onUpgrade (Billing), with a direct fallback');
     ok(selector.includes('if (onCloudSignIn) onCloudSignIn();\n        else void startCloudLogin();'), 'Sign in → the login sheet, with a direct fallback');
