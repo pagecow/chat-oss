@@ -1,6 +1,6 @@
 {
   "productName": "ChatOSS",
-  "version": "1.38.1",
+  "version": "1.39.0",
   "identifier": "com.chatoss.desktop",
   "mainBinaryName": "chat-oss",
   "build": {
