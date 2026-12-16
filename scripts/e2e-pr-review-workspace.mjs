@@ -84,6 +84,7 @@ try {
     const unifiedBox = await page.locator('.code-prreview-unified-block').boundingBox();
     ok(Boolean(lastReviewerBox && unifiedBox && unifiedBox.y >= lastReviewerBox.y + lastReviewerBox.height), 'the final review selector sits below the parallel reviewer cards');
     ok(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), 'the fourth picker does not overflow the setup');
+    eq(await page.locator('.code-prreview-unified-block .code-prreview-unified-effort-line').count(), 1, 'the final review picker has its own effort row');
     if (SHOTS) await page.screenshot({ path: join(SHOTS, 'pr-review-setup.png'), fullPage: true });
 
     await page.getByRole('button', { name: /^Start PR Review/ }).click();

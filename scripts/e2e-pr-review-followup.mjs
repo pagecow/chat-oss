@@ -367,6 +367,16 @@ const cardsOf = (scope) =>
         }),
     );
 const laneRequests = () => posted.filter((request) => request.kind === 'lane');
+/** The automatic final-review turns: hidden parent turns carrying the final-review instruction. */
+const synthesisRequests = () => posted.filter((request) => request.all.includes('Produce the final review'));
+const waitSynthesisCount = async (count, timeout = 15_000) => {
+    const start = Date.now();
+    while (Date.now() - start < timeout) {
+        if (synthesisRequests().length >= count) return synthesisRequests()[count - 1];
+        await page.waitForTimeout(150);
+    }
+    return synthesisRequests()[count - 1];
+};
 
 try {
     await page.goto(BASE);
@@ -388,10 +398,17 @@ try {
     await settings.getByLabel('Reviewer 1 effort').selectOption('high');
     await settings.getByLabel('Reviewer 2 model').selectOption('fake-a:latest');
     await settings.getByLabel('Reviewer 2 effort').selectOption('low');
+    // v1.39.0: the final reviewer's own default model and effort, on the same tab.
+    await settings.getByLabel('Final review model').selectOption('fake-b:latest');
+    await settings.getByLabel('Final review effort').selectOption('high');
     const settingsCards = await settings.locator('.settings-prreview-card').evaluateAll((cards) =>
         cards.map((card) => ({ x: Math.round(card.getBoundingClientRect().x), y: Math.round(card.getBoundingClientRect().y) })),
     );
     check(settingsCards[1].x > settingsCards[0].x && settingsCards[1].y === settingsCards[0].y, 'the reviewer cards sit side by side', JSON.stringify(settingsCards));
+    const settingsFinal = await settings.locator('.settings-prreview-final').evaluateAll((els) =>
+        els.map((el) => ({ x: Math.round(el.getBoundingClientRect().x), y: Math.round(el.getBoundingClientRect().y), w: Math.round(el.getBoundingClientRect().width) })),
+    );
+    check(settingsFinal.length === 1 && settingsFinal[0].y > settingsCards[0].y, 'the final reviewer’s model and effort sit beneath the reviewer cards', JSON.stringify(settingsFinal));
     await shot('fu-0-settings');
     await settings.getByRole('button', { name: 'Save', exact: true }).click();
     await page.waitForTimeout(300);
@@ -400,6 +417,12 @@ try {
         JSON.stringify(savedDefaults) === JSON.stringify([{ model: 'fake-b:latest', thinkLevel: 'high' }, { model: 'fake-a:latest', thinkLevel: 'low' }]),
         'Save stores the count, the models and the efforts',
         JSON.stringify(savedDefaults),
+    );
+    const savedSynthesis = await page.evaluate(() => JSON.parse(localStorage.getItem('chatoss.settings.v1') ?? '{}').prReviewDefaultSynthesis);
+    check(
+        JSON.stringify(savedSynthesis) === JSON.stringify({ model: 'fake-b:latest', thinkLevel: 'high' }),
+        'and stores the final reviewer’s default model and effort',
+        JSON.stringify(savedSynthesis),
     );
 
     // ── 2. A new review starts from them; each card has its own effort ─────────────────────────────
@@ -411,6 +434,12 @@ try {
     let cards = await cardsOf(page);
     check(cards.length === 2, 'a new review opens with the 2 reviewers from Settings', JSON.stringify(cards));
     check(/fake-b/i.test(cards[0]?.text) && cards[0]?.effort === 'High' && /fake-a/i.test(cards[1]?.text) && cards[1]?.effort === 'Low', 'with their models and efforts (fake-b High, fake-a Low)', JSON.stringify(cards.map((c) => [c.text.slice(0, 40), c.effort])));
+    const finalBlock = page.locator('.code-prreview-unified-block');
+    check(
+        /fake-b/i.test(await finalBlock.locator('.code-prreview-unified-picker').innerText()) && (await finalBlock.locator('.effort-btn-name').innerText()) === 'High',
+        'the final review opens with the Settings default model and effort (fake-b High)',
+        (await finalBlock.innerText()).replace(/\s+/g, ' ').slice(0, 140),
+    );
     // Settings saved while the setup is on screen: an untouched lineup follows it at once; one the user changed
     // is left alone (checked below, after the user adds a reviewer).
     const saveReviewer2Effort = async (effort) => {
@@ -444,6 +473,11 @@ try {
     cards = await cardsOf(page);
     check(cards.length === 3 && cards[0].effort === 'Max' && cards[1].effort === 'Low', 'once the user changed the lineup, a Settings change leaves it alone', JSON.stringify(cards.map((c) => c.effort)));
     await saveReviewer2Effort('low');
+    // v1.39.0: the final review's own effort selector in the setup card.
+    await finalBlock.locator('.effort-btn').click();
+    await page.getByRole('menuitemradio', { name: /^Max/ }).click();
+    await page.waitForTimeout(150);
+    check((await finalBlock.locator('.effort-btn-name').innerText()) === 'Max', 'the final review effort can be changed in the setup (→ Max)');
     await page.getByRole('textbox', { name: 'Pull request URL' }).fill('https://github.com/o/r/pull/1');
     await shot('fu-1-setup');
     await page.getByRole('button', { name: /^Start PR Review/ }).click();
@@ -500,6 +534,20 @@ try {
     const thinkOf = (requests, model) => [...new Set(requests.filter((request) => request.model === model).map((request) => String(request.think)))];
     check(thinkOf(r1Requests, 'fake-b:latest').join() === 'max' && thinkOf(r1Requests, 'fake-a:latest').join() === 'low', 'each reviewer\'s model is asked at ITS effort (fake-b max, fake-a low)', JSON.stringify({ b: thinkOf(r1Requests, 'fake-b:latest'), a: thinkOf(r1Requests, 'fake-a:latest') }));
     check(!['low', 'medium', 'high', 'max'].includes(thinkOf(r1Requests, 'fake-c:latest')[0]), 'and the model that cannot think is sent no effort', JSON.stringify(thinkOf(r1Requests, 'fake-c:latest')));
+    // v1.39.0: the automatic final review runs on the setup's final-review model at its chosen effort.
+    const synthesis1 = await waitSynthesisCount(1);
+    check(
+        synthesis1?.model === 'fake-b:latest' && synthesis1?.think === 'max',
+        'the final review runs on the final-review model at the effort chosen in the setup (fake-b max)',
+        JSON.stringify({ model: synthesis1?.model, think: synthesis1?.think }),
+    );
+    await page.waitForTimeout(500);
+    const reviewParent = backend.all('code_chats').find((meta) => meta.prReviewBatch?.label === 'o/r#1' && !meta.prReviewParentId);
+    check(
+        reviewParent?.prReviewBatch?.synthesisModel === 'fake-b:latest' && reviewParent?.prReviewBatch?.synthesisThinkLevel === 'max',
+        'the round stores its final-review model and effort',
+        JSON.stringify({ model: reviewParent?.prReviewBatch?.synthesisModel, think: reviewParent?.prReviewBatch?.synthesisThinkLevel }),
+    );
     await shot('fu-3-round1');
 
     // ── 4b. Coming back opens every column at its end ──────────────────────────────────────────────
@@ -543,6 +591,12 @@ try {
     const r2Requests = laneRequests().filter((request) => request.round === 'R2');
     check(thinkOf(r2Requests, 'fake-b:latest').join() === 'max' && thinkOf(r2Requests, 'fake-a:latest').join() === 'low', 'round 2 runs each reviewer at the same effort', JSON.stringify({ b: thinkOf(r2Requests, 'fake-b:latest'), a: thinkOf(r2Requests, 'fake-a:latest') }));
     check(r2Requests.length >= 3 && r2Requests.every((request) => request.all.includes('follow-up review of the same pull request') && request.all.includes(FOCUS[1])), 'and every round-2 reviewer is told it is a follow-up, with the focus');
+    const synthesis2 = await waitSynthesisCount(2);
+    check(
+        synthesis2?.model === 'fake-b:latest' && synthesis2?.think === 'max',
+        'round 2’s final review inherits the final-review model and effort',
+        JSON.stringify({ model: synthesis2?.model, think: synthesis2?.think }),
+    );
     const r1After = await columnsOf(round(1));
     check(ownFindings(r1After, 'R1'), 'round 1 still shows its own findings above');
     await shot('fu-5-round2');

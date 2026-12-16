@@ -264,6 +264,7 @@ import {
     buildPrReviewFollowUpContext,
     canContinuePrReviewAgent,
     canRestartPrReviewAgent,
+    isThinkLevel,
     normalizePrReviewFocus,
     ownsPrReview,
     prReviewAgentStatus,
@@ -6988,6 +6989,7 @@ export function useChat({
             rawUrl: string,
             rawReviewers: readonly (string | PrReviewReviewer)[],
             rawSynthesisModel?: string,
+            rawSynthesisThinkLevel?: ThinkLevel,
         ): { ok: true } | { ok: false; error: string } => {
             const setup = validatePrReviewSetup(rawUrl, rawReviewers);
             if (!setup.ok) return setup;
@@ -7031,12 +7033,14 @@ export function useChat({
                 setup.reviewers[0]?.model ||
                 '';
             if (!synthesisModel) return { ok: false, error: 'Choose a model for the final review.' };
+            const synthesisThinkLevel = isThinkLevel(rawSynthesisThinkLevel) ? rawSynthesisThinkLevel : undefined;
             const startedBatch: PrReviewBatch = {
                 url: setup.url,
                 label: setup.label,
                 agents,
                 startedAt,
                 synthesisModel,
+                ...(synthesisThinkLevel ? { synthesisThinkLevel } : {}),
                 synthesis: newPrReviewSynthesis(startedAt),
             };
             const withBatch = (conversation: CodeConversation): CodeConversation =>
@@ -7126,6 +7130,7 @@ export function useChat({
                 startedAt,
                 offerMessageId,
                 ...(latest.synthesisModel ? { synthesisModel: latest.synthesisModel } : {}),
+                ...(latest.synthesisThinkLevel ? { synthesisThinkLevel: latest.synthesisThinkLevel } : {}),
                 synthesis: newPrReviewSynthesis(startedAt),
                 ...(priorFindings ? { priorFindings } : {}),
                 ...(focus ? { focus } : {}),
@@ -7360,6 +7365,7 @@ export function useChat({
                     hiddenUserMessage: true,
                     prReviewSynthesisRound: roundStartedAt,
                     ...(currentRound.synthesisModel ? { transientModel: currentRound.synthesisModel } : {}),
+                    ...(currentRound.synthesisThinkLevel ? { thinkLevel: currentRound.synthesisThinkLevel } : {}),
                 });
                 // Do NOT judge completion from conversationsRef here: runTurn's last
                 // message patch may still be waiting for a React render. The reactive

@@ -22,8 +22,11 @@ import {
     canContinuePrReviewAgent,
     latestPrReviewRound,
     prReviewAgentStatus,
+    prReviewSynthesisFromDefaults,
     readLastPrReviewLineup,
+    readLastPrReviewUnifiedEffort,
     readLastPrReviewUnifiedModel,
+    rememberPrReviewUnifiedEffort,
     rememberPrReviewUnifiedModel,
     reviewersFromDefaults,
     prReviewLaneIds,
@@ -229,14 +232,19 @@ export const PrReviewSetup: React.FC<SetupProps> = ({ chat, engine, embedded }) 
         const remembered = readLastPrReviewLineup().filter((reviewer) => usable(reviewer.model));
         return remembered.length > 0 ? remembered : [{ model: engine.modelName }];
     };
-    const initialUnifiedModel = (): string => {
+    const initialUnified = (): PrReviewReviewer => {
         const installed = new Set(chat.models.map((model) => model.name));
         const usable = (name: string) => installed.has(name) || isCloudModelName(name) || isCustomModelName(name);
-        const remembered = readLastPrReviewUnifiedModel();
-        return remembered && usable(remembered) ? remembered : engine.modelName;
+        return prReviewSynthesisFromDefaults(
+            chat.prReviewDefaultSynthesis ?? null,
+            { model: readLastPrReviewUnifiedModel(), thinkLevel: readLastPrReviewUnifiedEffort() },
+            engine.modelName,
+            usable,
+        );
     };
     const [reviewers, setReviewers] = useState<PrReviewReviewer[]>(initialLineup);
-    const [synthesisModel, setSynthesisModel] = useState<string>(initialUnifiedModel);
+    const [synthesisModel, setSynthesisModel] = useState<string>(() => initialUnified().model);
+    const [synthesisThinkLevel, setSynthesisThinkLevel] = useState<ThinkLevel | undefined>(() => initialUnified().thinkLevel);
     const unifiedTouched = useRef(false);
     // Until the user changes the lineup themselves, it follows what it is derived from: the installed-model list
     // (which can arrive AFTER this mounts — on a cold start Ollama has not answered yet, and every saved local
@@ -254,22 +262,28 @@ export const PrReviewSetup: React.FC<SetupProps> = ({ chat, engine, embedded }) 
     }, [chat.models, chat.prReviewDefaultReviewers, engine.modelName]);
     useEffect(() => {
         if (unifiedTouched.current) return;
-        setSynthesisModel(initialUnifiedModel());
+        const next = initialUnified();
+        setSynthesisModel(next.model);
+        setSynthesisThinkLevel(next.thinkLevel);
         // eslint-disable-next-line react-hooks/exhaustive-deps -- re-derived when its sources change
-    }, [chat.models, engine.modelName]);
+    }, [chat.models, chat.prReviewDefaultSynthesis, engine.modelName]);
     const effort = useReviewerEffort(
         chat,
-        reviewers.map((reviewer) => reviewer.model),
+        [...reviewers.map((reviewer) => reviewer.model), synthesisModel],
     );
+    const synthesisLevels = synthesisModel ? effort.levelsFor(synthesisModel) : [];
+    const synthesisLevel = effort.effortOf({ model: synthesisModel, thinkLevel: synthesisThinkLevel });
     const [error, setError] = useState<string | null>(null);
     const parsed = url.trim() ? parsePrRef(url) : null;
 
     const start = () => {
         const lineup = effort.resolve(reviewers);
-        const result = engine.startPrReview(url, lineup, synthesisModel);
+        const result = engine.startPrReview(url, lineup, synthesisModel, synthesisLevel);
         setError(result.ok ? null : result.error);
         if (result.ok) {
             rememberPrReviewUnifiedModel(synthesisModel);
+            // Only the effort the user CHOSE: left at default, the next setup follows Settings again.
+            rememberPrReviewUnifiedEffort(synthesisThinkLevel);
             try {
                 // Remember the efforts the user CHOSE, not the resolved defaults: an effort left at "default"
                 // follows Settings next time instead of being pinned to today's default.
@@ -337,16 +351,47 @@ export const PrReviewSetup: React.FC<SetupProps> = ({ chat, engine, embedded }) 
                         <span className="code-prreview-model-number">Final review</span>
                         <small>This is the final review. It runs after every parallel reviewer finishes and takes the original parallel review findings into account.</small>
                     </div>
-                    <div className="code-prreview-unified-picker" role="group" aria-label="Final review model">
-                        <ReviewModelSelector
-                            chat={chat}
-                            model={synthesisModel}
-                            onSelect={(next) => {
-                                unifiedTouched.current = true;
-                                setSynthesisModel(next);
-                                setError(null);
-                            }}
-                        />
+                    <div className="code-prreview-unified-controls">
+                        <div className="code-prreview-unified-picker" role="group" aria-label="Final review model">
+                            <ReviewModelSelector
+                                chat={chat}
+                                model={synthesisModel}
+                                onSelect={(next) => {
+                                    unifiedTouched.current = true;
+                                    setSynthesisModel(next);
+                                    // Keep the effort the user chose when the new model offers it;
+                                    // otherwise back to the default (Settings → Default effort level,
+                                    // then the model's own).
+                                    setSynthesisThinkLevel((current) =>
+                                        current && effort.levelsFor(next).includes(current) ? current : undefined,
+                                    );
+                                    setError(null);
+                                }}
+                            />
+                        </div>
+                        <div className="code-prreview-unified-effort-line">
+                            <span className="code-prreview-effort-label">Effort</span>
+                            {synthesisLevels.length > 0 && synthesisLevel ? (
+                                <div className="code-prreview-effort" aria-label="Final review reasoning effort">
+                                    <EffortSelector
+                                        levels={synthesisLevels}
+                                        level={synthesisLevel}
+                                        onChange={(thinkLevel) => {
+                                            unifiedTouched.current = true;
+                                            setSynthesisThinkLevel(thinkLevel);
+                                            setError(null);
+                                        }}
+                                    />
+                                </div>
+                            ) : (
+                                <span
+                                    className="code-prreview-effort-none"
+                                    title={synthesisModel ? 'This model has no reasoning-effort setting.' : undefined}
+                                >
+                                    {synthesisModel ? 'Not adjustable' : 'Pick a model'}
+                                </span>
+                            )}
+                        </div>
                     </div>
                 </div>
                 {error && <div className="code-prreview-setup-error" role="alert">{error}</div>}

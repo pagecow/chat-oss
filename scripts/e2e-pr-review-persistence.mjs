@@ -203,7 +203,7 @@ const posted = [];
 const installModels = async (context) => {
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
     const json = (route, body) => route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
-    const caps = ['completion', 'tools'];
+    const caps = ['completion', 'tools', 'thinking'];
     await context.route(/^http:\/\/(localhost|127\.0\.0\.1):11434\//, async (route) => {
         const { pathname } = new URL(route.request().url());
         if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
@@ -223,7 +223,7 @@ const installModels = async (context) => {
             // Looking at the whole parent transcript made Run again skip pr_open and its record.
             const toolNames = new Set(currentTurn.filter((message) => message.role === 'tool').map((message) => message.tool_name));
             const toolResults = currentTurn.filter((message) => message.role === 'tool').map((message) => ({ name: message.tool_name, content: String(message.content ?? '').slice(0, 800) }));
-            const record = { model: request.model, at: Date.now(), completedAt: 0, synthesisRound, tools: [...toolNames], toolResults };
+            const record = { model: request.model, think: request.think, at: Date.now(), completedAt: 0, synthesisRound, tools: [...toolNames], toolResults };
             posted.push(record);
             const model = request.model in MODELS ? request.model : 'fake-a:latest';
             await new Promise((done) => setTimeout(done, MODELS[model]));
@@ -376,6 +376,11 @@ try {
         await page.waitForTimeout(150);
     }
     check((await page.locator('.code-prreview-unified-block').innerText()).toLowerCase().includes('fake-c'), 'the final review can be assigned its own model');
+    // v1.39.0: the final review picker also carries an effort selector, remembered on the round.
+    await page.locator('.code-prreview-unified-block .effort-btn').click();
+    await page.getByRole('menuitemradio', { name: /^Low/ }).click();
+    await page.waitForTimeout(150);
+    check((await page.locator('.code-prreview-unified-block .effort-btn-name').innerText()) === 'Low', 'the final review has its own reasoning-effort selector (set to Low)');
 
     // 🔴 v1.34.1: the LOWEST reviewer's model picker opened inside the chat thread (a scroll
     // container) and was cut off where the composer begins. It must be fully on screen and on top.
@@ -456,12 +461,14 @@ try {
         JSON.stringify({ synthesisAt: firstSynthesis?.at, reviewers: firstReviewers.map((request) => ({ model: request.model, at: request.at, completedAt: request.completedAt })) }),
     );
     check(firstSynthesis?.model === 'fake-c:latest', 'the final review runs on the fourth model selected in setup');
+    check(firstSynthesis?.think === 'low', 'and at the final-review effort selected in setup', JSON.stringify(firstSynthesis?.think));
     check((await page.getByText(/FINAL-FINDING/).count()) > 0, 'the parent publishes ONE final review report below the lanes');
     check((await page.locator('.msg-wake-tag', { hasText: 'Final review' }).count()) > 0, 'and labels it without adding a separate results workspace');
     const unifiedParent = backend.all('code_chats').find((meta) => meta.prReviewBatch?.label === 'o/r#1');
     const unifiedStored = unifiedParent ? backend.stored('code_chats', unifiedParent.id) : null;
     const unifiedMessage = unifiedStored?.messages.find((message) => message.prReviewFindings);
     check(unifiedParent?.prReviewBatch?.synthesisModel === 'fake-c:latest', 'the chosen fourth review model is stored on the round');
+    check(unifiedParent?.prReviewBatch?.synthesisThinkLevel === 'low', 'and the chosen final-review effort is stored on the round');
     check(unifiedParent?.model !== 'fake-c:latest', '🔴 the final reviewer does not replace the parent chat’s input model');
     check(unifiedParent?.prReviewBatch?.synthesis?.status === 'done', 'the final review round is saved as done', JSON.stringify({ synthesis: unifiedParent?.prReviewBatch?.synthesis, requests: posted.filter((request) => request.synthesisRound), messages: unifiedStored?.messages.map((message) => ({ role: message.role, synthesis: message.prReviewSynthesisRound, findings: message.prReviewFindings, content: String(message.content).slice(0, 160) })) }));
     check(unifiedMessage?.prReviewFindings?.headSha === GH_HEAD, 'the canonical findings are pinned to the head opened by the parent');

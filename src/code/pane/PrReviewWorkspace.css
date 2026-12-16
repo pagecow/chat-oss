@@ -265,8 +265,15 @@
     line-height: 1.4;
 }
 
-.code-prreview-unified-picker {
+.code-prreview-unified-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
     flex: 0 1 230px;
+    min-width: 0;
+}
+
+.code-prreview-unified-picker {
     min-width: 0;
 }
 
@@ -280,13 +287,23 @@
     max-width: none;
 }
 
+.code-prreview-unified-effort-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 26px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+}
+
 @container prreview-setup (max-width: 520px) {
     .code-prreview-unified-block {
         align-items: stretch;
         flex-direction: column;
     }
 
-    .code-prreview-unified-picker {
+    .code-prreview-unified-controls {
         flex-basis: auto;
     }
 }

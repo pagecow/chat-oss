@@ -5,9 +5,11 @@ import {
     MAX_PR_REVIEW_FOCUS_CHARS,
     MAX_PR_REVIEW_MODELS,
     MAX_PR_REVIEW_REPORT_CHARS,
+    PR_REVIEW_LAST_UNIFIED_EFFORT_KEY,
     buildPrReviewFollowUpContext,
     canRestartPrReviewAgent,
     latestPrReviewRound,
+    normalizePrReviewSynthesisDefaults,
     offerSlotMessage,
     orphanedFollowUpRounds,
     ownsPrReview,
@@ -19,7 +21,12 @@ import {
     prReviewParentRunStatus,
     prReviewRoundOf,
     prReviewRounds,
+    prReviewSynthesisFromDefaults,
     prReviewSynthesisReadiness,
+    readLastPrReviewUnifiedEffort,
+    readLastPrReviewUnifiedModel,
+    rememberPrReviewUnifiedEffort,
+    rememberPrReviewUnifiedModel,
     validatePrReviewSetup,
     withPrReviewRoundSynthesis,
     withStartedPrReviewBatch,
@@ -280,5 +287,80 @@ const many = buildPrReviewFollowUpContext(r3, conversations, [r1, r2, r1, r2]);
 ok(many.includes('(Rounds 1–2 are not repeated here') && many.includes('## Round 3') && !many.includes('## Round 1\n'), 'only the two rounds before the latest bring their reports');
 const single = buildPrReviewFollowUpContext(batch, conversations);
 ok(!single.includes('## Round'), 'a single-round review reads as before: no round headings');
+
+// ── v1.39.0: the final reviewer's effort + Settings → PR Review defaults ─────
+eq(normalizePrReviewSynthesisDefaults(null), null, 'no stored final-review default is "not set"');
+eq(normalizePrReviewSynthesisDefaults(undefined), null, 'an absent value is "not set"');
+eq(normalizePrReviewSynthesisDefaults(['model/x', 'max']), null, 'an array is never a final-review default');
+eq(
+    normalizePrReviewSynthesisDefaults({ model: '  model/x  ', thinkLevel: 'high' }),
+    { model: 'model/x', thinkLevel: 'high' },
+    'a stored final-review default keeps its trimmed model and real effort',
+);
+eq(normalizePrReviewSynthesisDefaults({ model: '', thinkLevel: null }), null, 'an all-blank default IS "not set" (the setup follows the last choice)');
+eq(normalizePrReviewSynthesisDefaults({ model: '', thinkLevel: 'low' }), { model: '', thinkLevel: 'low' }, 'an effort alone is a set default (chat’s model)');
+eq(normalizePrReviewSynthesisDefaults({ model: 'model/x', thinkLevel: 'extreme' }), { model: 'model/x', thinkLevel: null }, 'an unknown effort is dropped, never passed to a model');
+eq(normalizePrReviewSynthesisDefaults({ model: 42, thinkLevel: 'max' }), { model: '', thinkLevel: 'max' }, 'a non-string model is ignored');
+
+const anyModel = () => true;
+eq(
+    prReviewSynthesisFromDefaults({ model: 'model/final', thinkLevel: 'max' }, { model: 'model/last', thinkLevel: 'low' }, 'chat-model', anyModel),
+    { model: 'model/final', thinkLevel: 'max' },
+    'a set final-review default wins over the last choice — model and effort',
+);
+eq(
+    prReviewSynthesisFromDefaults({ model: '', thinkLevel: 'high' }, { model: 'model/last', thinkLevel: 'low' }, 'chat-model', anyModel),
+    { model: 'chat-model', thinkLevel: 'high' },
+    'a blank default model means the chat’s model, not the last choice',
+);
+eq(
+    prReviewSynthesisFromDefaults({ model: 'model/final', thinkLevel: null }, { model: 'model/last', thinkLevel: 'low' }, 'chat-model', anyModel),
+    { model: 'model/final' },
+    'a blank default effort means the default effort (Agents), never the last choice’s effort',
+);
+eq(
+    prReviewSynthesisFromDefaults({ model: 'deleted-model', thinkLevel: 'high' }, undefined, 'chat-model', (name) => name !== 'deleted-model'),
+    { model: 'chat-model', thinkLevel: 'high' },
+    'a default model that is no longer available falls back to the chat’s model (the effort still holds)',
+);
+eq(
+    prReviewSynthesisFromDefaults(null, { model: 'model/last', thinkLevel: 'low' }, 'chat-model', anyModel),
+    { model: 'model/last', thinkLevel: 'low' },
+    'with nothing set, the last final-review choice is offered — model and effort',
+);
+eq(
+    prReviewSynthesisFromDefaults(null, { model: 'deleted-model', thinkLevel: 'low' }, 'chat-model', (name) => name !== 'deleted-model'),
+    { model: 'chat-model', thinkLevel: 'low' },
+    'a remembered model that is gone falls back to the chat’s model',
+);
+eq(
+    prReviewSynthesisFromDefaults(null, undefined, 'chat-model', anyModel),
+    { model: 'chat-model' },
+    'no defaults and nothing remembered: the chat’s model, default effort',
+);
+
+{
+    const store = new Map<string, string>();
+    const previous = (globalThis as unknown as { localStorage?: unknown }).localStorage;
+    (globalThis as unknown as { localStorage: unknown }).localStorage = {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => void store.set(key, value),
+        removeItem: (key: string) => void store.delete(key),
+    };
+    try {
+        rememberPrReviewUnifiedModel('  model/final  ');
+        rememberPrReviewUnifiedEffort('high');
+        eq(readLastPrReviewUnifiedModel(), 'model/final', 'the final-review model is remembered, trimmed');
+        eq(readLastPrReviewUnifiedEffort(), 'high', 'and the effort the user chose');
+        rememberPrReviewUnifiedEffort(undefined);
+        eq(store.has(PR_REVIEW_LAST_UNIFIED_EFFORT_KEY), false, 'leaving the effort at default forgets the old chosen effort (settings apply next time)');
+        eq(readLastPrReviewUnifiedEffort(), undefined, 'so the next setup reads no chosen effort');
+        store.set(PR_REVIEW_LAST_UNIFIED_EFFORT_KEY, 'extreme');
+        eq(readLastPrReviewUnifiedEffort(), undefined, 'a hand-edited unknown stored effort is ignored');
+    } finally {
+        if (previous === undefined) delete (globalThis as unknown as { localStorage?: unknown }).localStorage;
+        else (globalThis as unknown as { localStorage: unknown }).localStorage = previous;
+    }
+}
 
 console.log(`prReviewBatch: ${n} assertions passed.`);

@@ -51,7 +51,7 @@ import { normalizeLaunchCliSetting } from './lib/launchTools';
 import { MODE_OPTIONS } from './code/pane/ModeSelector';
 import { normalizeHiddenModes } from './lib/modeVisibility';
 import { sanitizeExtraRules } from './lib/prReviewConstitution';
-import { normalizePrReviewDefaults } from './code/prReviewBatch';
+import { normalizePrReviewDefaults, normalizePrReviewSynthesisDefaults } from './code/prReviewBatch';
 import { DOMAIN_CREATE_CHATS, DOMAIN_REMIX_CHATS } from './lib/db';
 import AppRuntimeView from './components/AppRuntimeView';
 import PreviewOverlay from './components/PreviewOverlay';
@@ -314,6 +314,8 @@ const DEFAULT_SETTINGS: AppSettings = {
     prReviewExtraRules: '',
     // Settings → PR Review: null = not set (a new review offers the last lineup that ran).
     prReviewDefaultReviewers: null,
+    // …and the final reviewer's default model + effort. null = not set (offers the last choice).
+    prReviewDefaultSynthesis: null,
     orchestratorAlwaysDefaultModel: false,
     orchestratorAutoSelectModels: false,
     // The third selection mode: one fixed model for EVERY sub-agent, so a chat can
@@ -466,6 +468,8 @@ const loadSettings = (): AppSettings => {
         merged.prReviewExtraRules = sanitizeExtraRules(merged.prReviewExtraRules);
         // 1–3 well-formed slots, or null — a hand-edited value never reaches the setup raw.
         merged.prReviewDefaultReviewers = normalizePrReviewDefaults(merged.prReviewDefaultReviewers);
+        // The final reviewer's default (model + effort), or null when nothing is set.
+        merged.prReviewDefaultSynthesis = normalizePrReviewSynthesisDefaults(merged.prReviewDefaultSynthesis);
         return merged;
     } catch {
         return DEFAULT_SETTINGS;
@@ -3010,6 +3014,8 @@ const App: React.FC = () => {
         prReviewExtraRules: settings.prReviewExtraRules,
         // Settings → PR Review's default lineup (stable identity until the settings change).
         prReviewDefaultReviewers: settings.prReviewDefaultReviewers,
+        // …and the final reviewer's default model + effort.
+        prReviewDefaultSynthesis: settings.prReviewDefaultSynthesis,
         onOpenSettings: openSettings,
         connectionLabel,
         webSearchAvailable: !!ollamaUser,

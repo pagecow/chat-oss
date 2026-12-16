@@ -388,17 +388,43 @@ const main = async (): Promise<void> => {
         ok(/if \(!synthesis \|\| synthesis\.status === 'done' \|\| synthesis\.status === 'failed'\) continue;/.test(engine), 'legacy/done/failed rounds never start surprise model calls');
         ok(/prReviewFollowUpBaseline\(parent\)/.test(engine), 'a follow-up snapshots the newest non-stale canonical baseline');
         ok(/retryPrReviewSynthesis/.test(workspace) && /Final review is verifying the parallel findings/.test(workspace), 'the workspace exposes only the small final-review/retry status row');
-        // v1.38.1: a fourth, setup-selected final-review model.
+        // v1.38.1: a fourth, setup-selected final-review model. v1.39.0: its own effort.
         ok(
-            /<ReviewerRows[\s\S]{0,900}code-prreview-unified-block[\s\S]{0,500}<ReviewModelSelector/.test(workspace),
+            /<ReviewerRows[\s\S]{0,900}code-prreview-unified-block[\s\S]{0,900}<ReviewModelSelector/.test(workspace),
             'the setup places a separate final-review model picker beneath the 1–3 reviewer cards',
         );
         ok(/This is the final review[\s\S]{0,180}takes the original parallel review findings into account/.test(workspace), 'the picker describes the final review as accounting for the original parallel findings');
-        ok(/engine\.startPrReview\(url, lineup, synthesisModel\)/.test(workspace), 'the chosen final-review model is passed to the engine');
+        ok(
+            /aria-label="Final review reasoning effort"[\s\S]{0,200}<EffortSelector/.test(workspace),
+            'the final review model has its own reasoning-effort selector, like each reviewer card',
+        );
+        ok(
+            /effort\.effortOf\(\{ model: synthesisModel, thinkLevel: synthesisThinkLevel \}\)/.test(workspace),
+            'the final review’s effort resolves through the same ladder/default as the reviewers',
+        );
+        ok(/engine\.startPrReview\(url, lineup, synthesisModel, synthesisLevel\)/.test(workspace), 'the chosen final-review model and effort are passed to the engine');
         ok(/rememberPrReviewUnifiedModel\(synthesisModel\)/.test(workspace), 'the final-review choice is remembered for the next setup');
-        ok(/synthesisModel,[\s\S]{0,80}synthesis: newPrReviewSynthesis\(startedAt\)/.test(engine), 'the initial round stores its final-review model');
+        ok(/rememberPrReviewUnifiedEffort\(synthesisThinkLevel\)/.test(workspace), 'the final-review effort is remembered too — only when the user chose one');
+        ok(/synthesisModel,[\s\S]{0,120}synthesis: newPrReviewSynthesis\(startedAt\)/.test(engine), 'the initial round stores its final-review model');
+        ok(/const synthesisThinkLevel = isThinkLevel\(rawSynthesisThinkLevel\) \? rawSynthesisThinkLevel : undefined;/.test(engine) && /synthesisThinkLevel \? \{ synthesisThinkLevel \}/.test(engine), 'and its effort — a real level only, never an unknown string');
         ok(/latest\.synthesisModel \? \{ synthesisModel: latest\.synthesisModel \}/.test(engine), 'follow-up rounds inherit the latest final-review model');
+        ok(/latest\.synthesisThinkLevel \? \{ synthesisThinkLevel: latest\.synthesisThinkLevel \}/.test(engine), 'and the latest final-review effort');
         ok(/transientModel: currentRound\.synthesisModel/.test(engine), 'the final-review turn runs on the round’s selected model');
+        ok(/thinkLevel: currentRound\.synthesisThinkLevel/.test(engine), 'and at the round’s selected effort');
+        ok(
+            /prReviewDefaultSynthesis: settings\.prReviewDefaultSynthesis,/.test(src('App.tsx')) &&
+                /merged\.prReviewDefaultSynthesis = normalizePrReviewSynthesisDefaults\(merged\.prReviewDefaultSynthesis\);/.test(src('App.tsx')),
+            'Settings → PR Review’s final-review default is normalized on load and reaches the engines',
+        );
+        ok(
+            /aria-label="Final review model"/.test(src('components/PrReviewDefaultsField.tsx')) &&
+                /aria-label="Final review effort"/.test(src('components/PrReviewDefaultsField.tsx')),
+            'Settings → PR Review has a final-review default model AND effort select',
+        );
+        ok(
+            /prReviewSynthesisFromDefaults\([\s\S]{0,200}chat\.prReviewDefaultSynthesis/.test(workspace),
+            'the setup opens with the Settings final-review default when one is set',
+        );
         ok(/hasTransientModel \? \{\} : \{ model \}/.test(engine), '🔴 the final reviewer never replaces the user’s composer/input model');
         ok(/Final review waits for all reviewers to finish/.test(workspace), 'the workspace says when synthesis is waiting for incomplete reviewers');
         // v1.35.0 engine fixes for parallel lanes.

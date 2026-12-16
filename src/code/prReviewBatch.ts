@@ -50,6 +50,10 @@ export interface PrReviewBatch {
     /** The model the automatic final reviewer runs on. Absent on legacy rounds, which
      *  keep the old behavior of using the parent conversation's model. */
     synthesisModel?: string;
+    /** The reasoning effort the automatic final reviewer runs at. Absent = the default
+     *  effort (Settings → Default effort level), then the model's own — the same rule as
+     *  a reviewer with no chosen effort. */
+    synthesisThinkLevel?: ThinkLevel;
     /** New rounds only: the automatic parent pass that deduplicates and independently
      *  verifies the lanes' candidate findings. Absent on legacy rounds, which never
      *  start a surprise model call when opened after an update. */
@@ -95,6 +99,25 @@ export const normalizePrReviewDefaults = (raw: unknown): PrReviewDefaultReviewer
     return slots.length > 0 ? slots : null;
 };
 
+/** Settings → PR Review: the final reviewer's default (the model that runs the automatic
+ *  final review, and its reasoning effort). null = not set: a new setup then offers the
+ *  last final-review choice that ran. `model` '' = the chat's model. `thinkLevel` null =
+ *  the effort default (Settings → Agents), then the model's own. */
+export interface PrReviewSynthesisDefaults {
+    model: string;
+    thinkLevel: ThinkLevel | null;
+}
+
+/** A stored (or hand-edited) final-review defaults value, made safe. An all-blank object
+ *  IS "not set" (null), so the setup keeps following the last choice. */
+export const normalizePrReviewSynthesisDefaults = (raw: unknown): PrReviewSynthesisDefaults | null => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const record = raw as Record<string, unknown>;
+    const model = typeof record.model === 'string' ? record.model.trim() : '';
+    const thinkLevel = isThinkLevel(record.thinkLevel) ? record.thinkLevel : null;
+    return model === '' && thinkLevel === null ? null : { model, thinkLevel };
+};
+
 /** The lineup a new review's setup starts with, from the Settings defaults. A model that
  *  is no longer available is not offered: reviewer 1 falls back to the chat's model, any
  *  other reviewer starts empty — the configured COUNT always holds. */
@@ -108,12 +131,37 @@ export const reviewersFromDefaults = (
         return slot.thinkLevel ? { model, thinkLevel: slot.thinkLevel } : { model };
     });
 
+/** The final review's starting choice for a new setup: Settings → PR Review's final-review
+ *  defaults when set (a usable model, else the chat's model; a real effort), otherwise the
+ *  last choice the setup ran, otherwise the chat's model. Absent effort = the default effort
+ *  (Settings → Agents), then the model's own — the same rule the reviewer cards use. */
+export const prReviewSynthesisFromDefaults = (
+    defaults: PrReviewSynthesisDefaults | null | undefined,
+    remembered: PrReviewReviewer | undefined,
+    chatModel: string,
+    usable: (model: string) => boolean,
+): PrReviewReviewer => {
+    const pick = (candidate: string, fallback: string): string => (candidate && usable(candidate) ? candidate : fallback);
+    if (defaults) {
+        const model = pick(defaults.model, chatModel);
+        return defaults.thinkLevel ? { model, thinkLevel: defaults.thinkLevel } : { model };
+    }
+    const model = pick(remembered?.model ?? '', chatModel);
+    return remembered?.thinkLevel && isThinkLevel(remembered.thinkLevel)
+        ? { model, thinkLevel: remembered.thinkLevel }
+        : { model };
+};
+
 /** The lineup of the last review that started — what a new setup offers when Settings
  *  sets no defaults. `{ model, thinkLevel }` rows since v1.36.0; plain model names (older
  *  builds) still read. */
 export const PR_REVIEW_LAST_LINEUP_KEY = 'chatoss.prReview.models.v1';
 /** The last model chosen for the unified/final reviewer in the setup form. */
 export const PR_REVIEW_LAST_UNIFIED_MODEL_KEY = 'chatoss.prReview.unifiedModel.v1';
+/** The last reasoning effort CHOSEN for the unified/final reviewer in the setup form.
+ *  Absent = the user left it at default, so the next setup follows Settings again
+ *  (the same "only chosen efforts are remembered" rule as the reviewer lineup). */
+export const PR_REVIEW_LAST_UNIFIED_EFFORT_KEY = 'chatoss.prReview.unifiedEffort.v1';
 
 export const readLastPrReviewUnifiedModel = (): string => {
     try {
@@ -128,6 +176,24 @@ export const rememberPrReviewUnifiedModel = (model: string): void => {
     try {
         const trimmed = model.trim();
         if (trimmed) localStorage.setItem(PR_REVIEW_LAST_UNIFIED_MODEL_KEY, trimmed);
+    } catch {
+        // Storage full / unavailable — the choice simply isn't remembered.
+    }
+};
+
+export const readLastPrReviewUnifiedEffort = (): ThinkLevel | undefined => {
+    try {
+        const raw = localStorage.getItem(PR_REVIEW_LAST_UNIFIED_EFFORT_KEY);
+        return isThinkLevel(raw) ? raw : undefined;
+    } catch {
+        return undefined;
+    }
+};
+
+export const rememberPrReviewUnifiedEffort = (thinkLevel: ThinkLevel | undefined): void => {
+    try {
+        if (thinkLevel) localStorage.setItem(PR_REVIEW_LAST_UNIFIED_EFFORT_KEY, thinkLevel);
+        else localStorage.removeItem(PR_REVIEW_LAST_UNIFIED_EFFORT_KEY);
     } catch {
         // Storage full / unavailable — the choice simply isn't remembered.
     }

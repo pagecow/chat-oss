@@ -24,7 +24,7 @@ import { MODE_OPTIONS } from '../code/pane/ModeSelector';
 import ModeVisibilityField from './ModeVisibilityField';
 import PrReviewRulesField from './PrReviewRulesField';
 import PrReviewDefaultsField from './PrReviewDefaultsField';
-import type { PrReviewDefaultReviewer } from '../code/prReviewBatch';
+import type { PrReviewDefaultReviewer, PrReviewSynthesisDefaults } from '../code/prReviewBatch';
 import { visibleModes } from '../lib/modeVisibility';
 import { LAUNCH_CLI_OPTIONS, launchCliFlavor, type LaunchCliOption } from '../lib/launchTools';
 import type { ThinkLevel } from '../lib/ollama';
@@ -54,6 +54,10 @@ export interface AppSettings {
     // array's length, 1–3) and each one's model + effort. null = not set: the setup offers
     // the last lineup that ran (see components/PrReviewDefaultsField.tsx).
     prReviewDefaultReviewers: PrReviewDefaultReviewer[] | null;
+    // Settings → PR Review: the FINAL reviewer's default — the model that runs the automatic
+    // final review after the parallel reviewers finish, and its reasoning effort. null = not
+    // set: the setup offers the last final-review choice that ran.
+    prReviewDefaultSynthesis: PrReviewSynthesisDefaults | null;
     // Orchestrate mode: when ON, sub-agents always use the orchestrator chat's own
     // model + effort without asking. When OFF (default), spawning a sub-agent pops a
     // card letting you pick its model + effort (with the orchestrator's pre-selected).
@@ -1491,13 +1495,15 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             <h2 className="settings-panel-title">PR Review</h2>
             <p className="field-hint" style={{ marginBottom: '0.75rem' }}>
                 PR Review runs up to three models on the same pull request, each in its own conversation, and
-                compares what they find. These settings choose the reviewers a new review starts with, and add your
-                own rules to every review.
+                compares what they find. These settings choose the models a new review starts with — the parallel
+                reviewers and the final review — and add your own rules to every review.
             </p>
             <PrReviewDefaultsField
                 value={draft.prReviewDefaultReviewers ?? null}
+                synthesis={draft.prReviewDefaultSynthesis ?? null}
                 models={[...(models ?? []), ...(cloudModels ?? [])]}
                 onChange={(prReviewDefaultReviewers) => setDraft((d) => ({ ...d, prReviewDefaultReviewers }))}
+                onSynthesisChange={(prReviewDefaultSynthesis) => setDraft((d) => ({ ...d, prReviewDefaultSynthesis }))}
             />
             <PrReviewRulesField
                 extraRules={draft.prReviewExtraRules ?? ''}

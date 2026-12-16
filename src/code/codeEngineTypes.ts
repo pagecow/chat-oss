@@ -267,11 +267,13 @@ export interface CodeChatEngine {
     send: (content: string, images?: string[]) => Promise<void>;
     /** Start one to three independent PR reviewers under the visible parent chat, each on
      *  its own model at its own reasoning effort. The optional fourth model runs the
-     *  automatic unified/final review after every reviewer has finished. */
+     *  automatic unified/final review after every reviewer has finished, at
+     *  `synthesisThinkLevel` when given (absent = the default effort, then the model's own). */
     startPrReview: (
         url: string,
         reviewers: readonly (string | import('./prReviewBatch').PrReviewReviewer)[],
         synthesisModel?: string,
+        synthesisThinkLevel?: ThinkLevel,
     ) => { ok: true } | { ok: false; error: string };
     /** Start ANOTHER round of a parallel review from the follow-up box on `offerMessageId`
      *  (offer_follow_up_review). Refused while any reviewer or the parent's own turn is

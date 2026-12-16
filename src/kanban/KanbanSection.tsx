@@ -75,6 +75,9 @@ export interface KanbanChatProps {
     /** Settings → PR Review → default reviewers: how many a new review starts with and each
      *  one's model + effort. null/absent = not set (the setup offers the last lineup). */
     prReviewDefaultReviewers?: readonly import('../code/prReviewBatch').PrReviewDefaultReviewer[] | null;
+    /** Settings → PR Review → the final reviewer's default model + effort. null/absent = not
+     *  set (the setup offers the last final-review choice that ran). */
+    prReviewDefaultSynthesis?: import('../code/prReviewBatch').PrReviewSynthesisDefaults | null;
     /** Settings → PR Review → PR Review rules: the user's own rules, appended to the built-in
      *  constitution in the PR Review prompt (lib/prReviewConstitution.ts). */
     prReviewExtraRules?: string;
