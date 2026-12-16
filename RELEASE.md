@@ -18,7 +18,8 @@ Both manifests are refreshed automatically by `publish-releases.yml` on publish.
 ## How the pipeline works
 
 1. **`release.yml`** — on a `v*` tag push, CI builds **Windows + Linux**
-   installers and attaches them to a **draft** release in this (private) repo.
+   installers and attaches them to a **draft** release in this repo (`pagecow/chat-oss`,
+   public since 2026-12-16 — a draft is visible to collaborators only).
    Because `tauri.conf.json` sets `bundle.createUpdaterArtifacts` +
    `plugins.updater.pubkey`, each installer is accompanied by a detached
    minisign **`.sig`** (signed with `TAURI_SIGNING_PRIVATE_KEY`). macOS is NOT
@@ -43,7 +44,7 @@ Both manifests are refreshed automatically by `publish-releases.yml` on publish.
 
 ## One-time setup (owner)
 
-Two repository secrets on the **private** `pagecow/chat-oss` repo
+Two repository secrets on the `pagecow/chat-oss` repo (public since 2026-12-16 — secrets stay hidden)
 (Settings → Secrets and variables → Actions → New repository secret):
 
 ### 1. `RELEASES_REPO_TOKEN` — cross-repo mirror
@@ -56,8 +57,14 @@ PAT with write access to the **public** channel repo:
 - a **classic PAT** with the `repo` scope.
 
 Without it, `publish-releases.yml` fails fast with a clear error and nothing is
-mirrored. (Reading the private source release uses the built-in token, so this
+mirrored. (Reading the source release uses the built-in token, so this
 PAT does **not** need any access to `pagecow/chat-oss`.)
+
+**Fine-grained PATs expire** (you choose the lifetime when you create one). When it
+lapses, the mirror step fails with an authentication error and nothing reaches
+the public channel — create a new PAT and re-run
+`gh secret set RELEASES_REPO_TOKEN -R pagecow/chat-oss`. Note the expiry date
+somewhere you will see it.
 
 ### 2. `TAURI_SIGNING_PRIVATE_KEY` — updater signing
 
@@ -377,6 +384,13 @@ button, which downloads + verifies + installs + relaunches in place.
   https://raw.githubusercontent.com/pagecow/chat-oss-releases/main/updater.json
 - `latest.json` reflects the new version (legacy clients):
   https://raw.githubusercontent.com/pagecow/chat-oss-releases/main/latest.json
+- **Every `.sig` is a valid signature of its artifact under the key baked into the
+  app.** `node scripts/verify-updater-sig.mjs <artifact> <artifact.sig> …` (exit 0
+  only if all verify) — run it on the DRAFT's Mac tarball, `-setup.exe` and
+  `.AppImage` **before publishing** (AGENTS.md Step 8b), and it passes on the
+  public downloads too. It catches a wrong/rotated `TAURI_SIGNING_PRIVATE_KEY`
+  secret, which would otherwise make every user's updater silently reject that
+  platform's update. `--selftest` proves the checker itself.
 - The public release has a universal `.dmg` + `.app.tar.gz` (+ `.sig`) for Mac
   (covers Intel + Apple Silicon), `-setup.exe`/`.msi` (+ `.sig`) for Windows, and
   `.AppImage` (+ `.sig`)/`.deb` for Linux: https://github.com/pagecow/chat-oss-releases/releases/latest

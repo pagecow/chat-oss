@@ -406,7 +406,7 @@ verifies the `.sig` before installing.
   - **🔴 The Bash-tool shell does NOT reliably source `~/.zshrc`, so EXPORT the creds explicitly** (step 4)
     instead of assuming they're already in the env.
 
-  **Two owner secrets on the PRIVATE `pagecow/chat-oss` repo are REQUIRED** (Settings → Secrets and
+  **Two owner secrets on the `pagecow/chat-oss` repo (PUBLIC since 2026-12-16 — secrets stay hidden) are REQUIRED** (Settings → Secrets and
   variables → Actions); the CI pipeline can't ship self-updates without them:
   1. **`RELEASES_REPO_TOKEN`** — fine-grained PAT with `Contents: write` on `pagecow/chat-oss-releases`
      (or a classic PAT with `repo`). Cross-repo mirror; the built-in token can't write cross-repo.
@@ -436,7 +436,7 @@ verifies the `.sig` before installing.
   git tag "v$V" && git push origin "v$V"
   ```
   The tag push starts `release.yml` which builds Windows (.exe, .msi) + Linux (.AppImage, .deb, .rpm) and
-  creates a DRAFT release in the private source repo.
+  creates a DRAFT release in the source repo (`pagecow/chat-oss`, public — a draft is visible to collaborators only).
 
   ### Step 3 — Wait for CI to finish
   ```bash
@@ -492,7 +492,7 @@ verifies the `.sig` before installing.
     | plutil -p - | grep CFBundleShortVersionString
   ```
 
-  ### Step 8 — Upload Mac assets to the (private) source release
+  ### Step 8 — Upload Mac assets to the source release (still a draft)
   ```bash
   gh release upload "v$V" "$DMG" \
     src-tauri/target/universal-apple-darwin/release/bundle/macos/ChatOSS.app.tar.gz \
@@ -500,19 +500,45 @@ verifies the `.sig` before installing.
     -R pagecow/chat-oss
   ```
 
+  ### Step 8b — Verify the updater signatures FROM THE DRAFT 🔴 BLOCKING — before Step 9
+  Steps 5–7 are blind to an artifact signed with the WRONG key — and that failure is silent and total:
+  every installed copy downloads the update, fails minisign verification against the public key baked into
+  the app, and refuses it (for that platform, for every user). CI signs the Windows/Linux installers with
+  the `TAURI_SIGNING_PRIVATE_KEY` **repo secret**, so a mis-pasted or rotated secret is exactly how it
+  happens. Download the draft's updater artifacts and check each `.sig` against `tauri.conf.json`'s key:
+  ```bash
+  D="$(mktemp -d)" && gh release download "v$V" -R pagecow/chat-oss -D "$D" \
+    -p 'ChatOSS.app.tar.gz*' -p '*x64-setup.exe*' -p '*.AppImage*'
+  node scripts/verify-updater-sig.mjs \
+    "$D/ChatOSS.app.tar.gz" "$D/ChatOSS.app.tar.gz.sig" \
+    "$D/ChatOSS_${V}_x64-setup.exe" "$D/ChatOSS_${V}_x64-setup.exe.sig" \
+    "$D/ChatOSS_${V}_amd64.AppImage" "$D/ChatOSS_${V}_amd64.AppImage.sig"
+  # exit 0 + "ALL SIGNATURES VALID" only if EVERY pair verifies. Any FAIL → do NOT publish.
+  ```
+  `node scripts/verify-updater-sig.mjs --selftest` proves the checker itself (an RFC 8032 known-answer test plus
+  negative controls, including "signed by a different key"). First run on v1.38.0 — the first release built by
+  the public repo's CI with a re-created signing secret — and it passed on the PUBLIC copies after the mirror too
+  (they were checksum-identical to the draft's, so it must; Step 11 is where you prove that).
+
   ### Step 9 — Publish the source release (makes it non-draft)
   ```bash
   gh release edit "v$V" --draft=false -R pagecow/chat-oss
   ```
 
   ### Step 10 — 🔴 MIRROR TO THE PUBLIC RELEASE REPO (agents keep missing this!)
-  The source repo is PRIVATE. Installed copies of the app poll the PUBLIC repo
-  `pagecow/chat-oss-releases`. **If this step is skipped, users never see the update.**
+  Installed copies of the app poll the separate release-channel repo
+  `pagecow/chat-oss-releases` (its `updater.json`), not the source repo. **If this step is skipped, users never see the update.**
 
-  **Option A — try the workflow first** (may fail if GitHub Actions runners are unavailable):
+  **Option A — try the workflow first** (may fail if GitHub Actions runners are unavailable).
+  **Look before you dispatch:** publishing the draft in Step 9 usually fires the mirror by itself
+  (v1.38.0: an `event: release` run started 4 s after `gh release edit --draft=false`). A dispatch on top
+  of it only queues a redundant second pass.
   ```bash
+  gh run list -R pagecow/chat-oss --workflow=publish-releases.yml -L3 --json databaseId,event,status,conclusion
+  # A run with event "release" for this tag already exists → just watch it: gh run watch <id> --exit-status
+  # No such run after ~30 s → dispatch it yourself:
   gh workflow run publish-releases.yml -R pagecow/chat-oss -f tag="v$V"
-  sleep 10 && gh run list --workflow=publish-releases.yml --limit 1
+  sleep 10 && gh run list -R pagecow/chat-oss --workflow=publish-releases.yml -L1
   # watch the run; if it succeeds, skip to step 11
   ```
 
@@ -522,7 +548,7 @@ verifies the `.sig` before installing.
   PUBLIC_REPO="pagecow/chat-oss-releases"
   ASSET_DIR="/tmp/chatoss-release-assets"
 
-  # Download all assets from the private source release
+  # Download all assets from the source release
   rm -rf "$ASSET_DIR" && mkdir -p "$ASSET_DIR"
   gh release download "v$V" -R pagecow/chat-oss -D "$ASSET_DIR" --clobber
 
@@ -589,7 +615,7 @@ verifies the `.sig` before installing.
   ```
 
   ### Step 11 — VERIFY the release is live (NOT complete until this passes)
-  Check the PUBLIC repo (not the private source). Use the repo-API read, NOT raw.githubusercontent
+  Check the release-channel repo `pagecow/chat-oss-releases` (not the source repo). Use the repo-API read, NOT raw.githubusercontent
   (the raw CDN caches ~5 min and WILL show a stale `updater.json` right after a mirror):
   ```bash
   # All four platform keys must be present in updater.json
@@ -638,9 +664,11 @@ verifies the `.sig` before installing.
     gh run rerun <RUN_ID> --failed                                             # only once the whole run is completed
     ```
     Two gotchas that cost time here: `gh run view --log-failed` returns "logs will be available when it is complete" while a sibling job is still running (use the `actions/jobs/<id>/logs` API instead), and `gh run rerun --failed` likewise needs the run finished. **Do not publish/mirror a release whose Linux job never succeeded** — `updater.json` would ship without `linux-x86_64` and Linux users would silently never see the update.
-  - **The `publish-releases.yml` auto-trigger is unreliable** — a release created by `tauri-action`
-    (GITHUB_TOKEN) suppresses the `release: published` event. Always dispatch manually, or do the
-    manual mirror (Option B). **GitHub Actions runners can be unavailable — do NOT wait, mirror manually.**
+  - **The `publish-releases.yml` auto-trigger is not guaranteed** — a release published by `tauri-action`
+    (GITHUB_TOKEN) suppresses the `release: published` event, but publishing the DRAFT yourself with `gh`
+    (a user token) normally fires it (v1.38.0). So check `gh run list` first and dispatch only if no
+    `event: release` run appeared, or do the manual mirror (Option B). **GitHub Actions runners can be
+    unavailable — do NOT wait, mirror manually.**
 
 ---
 
