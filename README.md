@@ -1,6 +1,6 @@
 # ChatOSS
 
-**A new open source OS for AI.** ChatOSS is a local-first desktop workspace where AI models and agents do real work — chat, write code across your repos, plan on a Kanban board, connect your tools, and install apps — on local models, Ollama Cloud, or your own API keys. Free and MIT-licensed. Built with Tauri (Rust) and React.
+**A new open source OS for AI.** Free and MIT-licensed. Built with Tauri (Rust) and React.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
