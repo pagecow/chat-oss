@@ -1,29 +1,27 @@
 # ChatOSS
 
-**A local-first desktop workspace for AI models.** Chat, manage projects on a Kanban board, and let a coding agent plan, edit files and run commands in your project folder. Run any [Ollama](https://ollama.com) model entirely on your machine, or opt in to cloud models. Built with Tauri (Rust) and React.
+**A new open source OS for AI.** ChatOSS is a local-first desktop workspace where AI models and agents do real work — chat, write code across your repos, plan on a Kanban board, connect your tools, and install apps — on local models, Ollama Cloud, or your own API keys. Free and MIT-licensed. Built with Tauri (Rust) and React.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
 > 💛 **Support ChatOSS** — If you find this app useful, please consider [**sponsoring my work**](https://github.com/sponsors/pagecow), or just star the repo. Sponsorships let me keep developing and maintaining ChatOSS in my own time.
 
-## Features
+## What's inside
 
-- **Three modes** — switch from the top tab between a streaming **Chat**, a **Kanban** project workspace, and a **Code** agentic coding environment.
-- **AI agent on the board** — in Kanban mode, an in-app agent manages projects and tasks for you through tool calls: creating and editing cards, labels, subtasks, and comments, and breaking complex work into a live, step-by-step checklist.
-- **Projects & background runs** — organize chats under projects (and drag a chat from one project to another), and run several conversations at once in the background, each with its own model and a live status indicator.
-- **Web context** — the Kanban agent can fetch and read web URLs, and keeps the current board state in view as it works.
-- **Code mode** — open a project folder and work with an agentic coding GUI: a file tree + Monaco editor/diff editor + a real interactive terminal. A coding AI agent drives `read_file`, `list_dir`, `search`, `write_file`, and `edit_file` (exact-string replace) tools to explore, modify, and build your codebase. Path confinement is enforced in two layers (lexical JS check + Rust canonicalized confinement) so the agent can only access files within the open project. Autonomy levels (`full-auto`, `auto-edit-ask-commands`, `ask-everything`) control whether commands require approval before running.
-- **Local chat** with any installed Ollama model, with streaming responses and Markdown rendering.
-- **Model manager in the composer** — switch models, see size and capability badges (`thinking`, `tools`, `vision`), and `ollama pull` any model by name with live download progress.
-- **Reasoning** — for models that support it, the step-by-step thinking is shown in a collapsible block. Toggle it on/off in the composer.
-- **Images** — drag-and-drop, paste, or attach images to a message for vision-capable models. The attach button only appears when the selected model reports the `vision` capability; images are downscaled before sending.
-- **Copy code** — fenced code blocks get a hover copy button.
-- **Appearance** — Light, Dark, or Auto (follows your system), set in Settings. Defaults to Auto.
-- **Edit & resend** — hover a message you sent and edit it; the conversation re-runs from that point (keeping any attached images).
-- **Guided setup** — if Ollama isn't installed or running, ChatOSS walks you through it (download button, copy-paste commands, one-click start) and reconnects automatically. If your configured server URL is wrong, it discovers the port Ollama is actually listening on and corrects the setting.
-- **First-run model** — when Ollama is connected but has no models, ChatOSS offers a one-click download of the default model so you can start chatting right away.
-- **Settings** — configure the system prompt, the Ollama server URL, and whether reasoning is on by default.
-- **Conversations** are stored locally and searchable.
+ChatOSS is the shell; each **app** is one click away in the dock — **Code, Kanban, Chat, Models, Connect, Drive, APIs, Apps** and **Docs**.
+
+- **Code** — open a project folder and work in an agentic coding environment: file tree, Monaco editor and diff view, a real interactive terminal, and a coding agent that reads, searches, edits files and runs commands. Path confinement is enforced in two layers (a lexical JS check plus canonicalized confinement in Rust), and autonomy modes decide when the agent has to ask first:
+  - **Agent / Auto / Plan / Ask** — full tools with approval, full tools with approval only for risky commands, read-only planning, or read-only Q&A.
+  - **Orchestrate** — delegates to parallel sub-agents, each in its own git worktree.
+  - **Launch** — delegates to OpenCode, Claude Code or Codex running in live terminals.
+  - **PR Review** — reviews a GitHub pull request and posts only what you approve.
+- **Kanban** — projects and boards you manage by hand *and* through an in-app AI agent that creates and edits cards, labels, subtasks and comments with tool calls.
+- **Chat** — streaming chat with any model: collapsible reasoning, image attachments for vision models, edit-and-resend, projects, and several conversations running in the background at once.
+- **Models** — browse, pull and curate models (local Ollama models, Ollama Cloud models, and the optional ChatOSS Cloud catalog); the composer's model picker shows capability badges (`thinking`, `tools`, `vision`).
+- **Connect** — an MCP client: one-click connectors (GitHub, Stripe, Vercel, Supabase, Resend, Gmail, Expo) plus custom HTTP/stdio servers. Once connected, a server's tools are available to the AI in every app.
+- **Drive** — a built-in file manager for what your apps and agents create: a container per app, a shared area, and a trash.
+- **Apps** — an app platform: install third-party `.aip` apps (a zip of HTML/CSS/JS) that run in a sandbox and use the same models and tools through `window.chatoss.*`. **Docs** has the full developer guide and **APIs** lets you explore what the platform exposes.
+- **Local-first** — conversations are stored on your machine and searchable. A guided setup walks you through installing and starting Ollama and offers a one-click first model; Light, Dark or Auto appearance.
 
 ChatOSS defaults to **`gemma4:12b`**. On first run it suggests the largest `gemma4` size that fits your machine's RAM and free disk (from `gemma4:31b` down to the lightweight `gemma4:e2b`) and offers to pull it for you. It prefers GGUF builds over `-mlx` ones, because Ollama's MLX runner can't process images for vision models.
 
@@ -33,7 +31,7 @@ Prebuilt installers for macOS, Windows, and Linux are attached to every tagged r
 [**Releases page**](https://github.com/pagecow/chat-oss-releases/releases/latest) — download the file for your
 platform there, or run one of the commands below. Each command pulls the **newest** release automatically.
 
-> ChatOSS needs a local **Ollama** daemon to talk to — see [Prerequisites](#prerequisites).
+> Local models run on [**Ollama**](https://ollama.com) — see [Prerequisites](#prerequisites). Ollama Cloud models and your own API keys need no local install.
 
 ### macOS (Intel + Apple Silicon)
 
@@ -95,7 +93,7 @@ An `.rpm` is also published for Fedora/RHEL.
 
 ## Prerequisites
 
-ChatOSS connects to a local [**Ollama**](https://ollama.com) daemon. Install Ollama, then:
+To run models locally, ChatOSS connects to an [**Ollama**](https://ollama.com) daemon. Install Ollama, then:
 
 ```bash
 ollama serve              # start the daemon (listens on http://localhost:11434)
@@ -127,9 +125,12 @@ npm run tauri -- build        # build a release bundle for your platform
 npm run tauri -- build --debug
 ```
 
-Releases are produced automatically: pushing a `v*` tag triggers the GitHub Actions workflow at
-[.github/workflows/release.yml](.github/workflows/release.yml), which builds the macOS (universal),
-Windows, and Linux installers and publishes them straight to a GitHub Release — no manual publish step.
+Releases: pushing a `v*` tag triggers the GitHub Actions workflow at
+[.github/workflows/release.yml](.github/workflows/release.yml), which builds the Windows and Linux
+installers into a draft GitHub Release. The macOS universal build is signed, notarized and attached by
+the maintainer; publishing the release then mirrors it to the public
+[chat-oss-releases](https://github.com/pagecow/chat-oss-releases) repo, which the in-app updater and the
+install commands above read from. See [RELEASE.md](./RELEASE.md).
 
 ## Project Structure
 
@@ -148,8 +149,9 @@ chat-oss/
 ## Models: local first, cloud optional
 
 - **Local** — any model served by your own Ollama daemon (or another local server such as KoboldCPP or LM Studio). Nothing leaves your machine.
-- **Ollama Cloud** — Ollama-hosted `:cloud` models.
-- **ChatOSS Cloud** — a hosted option at [chatoss.ai](https://chatoss.ai) that proxies a catalog of models through OpenRouter. It needs a ChatOSS account and is the only part that talks to the ChatOSS backend. The backend is not part of this repository; the desktop app runs fine in local-only mode without it.
+- **Ollama Cloud** — Ollama-hosted `:cloud` models, **free** in ChatOSS: sign in to the Ollama app (or paste an Ollama API key in Settings → API Keys) and they just work.
+- **Your own API keys** — connect any OpenAI-compatible provider in Settings → API Keys, or a local server such as KoboldCPP or LM Studio in Settings → Local Servers. **Free** — you pay your provider directly.
+- **ChatOSS Cloud** *(optional, paid)* — a hosted option at [chatoss.ai](https://chatoss.ai) that proxies a catalog of models through OpenRouter. It needs a ChatOSS account and is the only part that talks to the ChatOSS backend. The backend is not part of this repository; the desktop app runs fine without it.
 
 ## Contributing
 

@@ -1,9 +1,12 @@
 // Unit tests for normalizeAccountStatus — the plan-id normalization behind
-// /api/me/status (see lib/cloud.ts). The current tiers are free/plus/max/byok;
+// /api/me/status (see lib/cloud.ts). The current tiers are free/plus/max;
 // legacy ids (starter/pro/ultra) are archived in Stripe but still resolvable,
 // so they must MAP onto their successors (starter→plus, pro→max, ultra→max)
 // instead of being dropped — a legacy subscriber must not get locked out. A
-// genuinely unknown id defaults to 'free' (the safe, locked state).
+// genuinely unknown id defaults to 'free' (the safe, locked state). The BYOK
+// plan was RETIRED in v1.38.0 (bring-your-own-key is free for everyone): the
+// web app still reports 'byok' for its few legacy holders, and the desktop must
+// treat that as a plain Free account with no BYOK device-registry state.
 //
 // Run: npx tsx src/lib/cloudAccountStatus.test.ts
 
@@ -47,12 +50,23 @@ const checks: Array<[string, () => void]> = [
         },
     ],
     [
-        'current ids pass through unchanged: byok (gate none preserved)',
+        'the retired byok plan becomes a plain Free account (no cloud gate, no renewal date)',
         () => {
-            const status = normalizeAccountStatus(rawStatus('byok', 'none'));
-            assert.equal(status.plan, 'byok');
-            assert.equal(status.tier.id, 'byok');
+            const raw = rawStatus('byok', 'none');
+            raw.tier.name = 'BYOK';
+            raw.tier.monthlyUsd = 3.25;
+            raw.isPro = true;
+            const status = normalizeAccountStatus(raw);
+            assert.equal(status.plan, 'free');
+            assert.equal(status.tier.id, 'free');
+            assert.equal(status.tier.name, 'Free', 'the UI must never label the account "BYOK"');
+            assert.equal(status.tier.monthlyUsd, 0);
+            assert.equal(status.tier.usageCapUsd, null);
             assert.equal(status.tier.cloudModelGate, 'none');
+            assert.equal(status.isPro, false);
+            assert.equal(status.currentPeriodEnd, null, 'no "Renews …" line for a plan that no longer exists');
+            assert.equal(status.cancelAtPeriodEnd, false);
+            assert.equal(status.email, 'user@example.com', 'identity fields still pass through');
         },
     ],
     [
@@ -92,11 +106,11 @@ const checks: Array<[string, () => void]> = [
     [
         'tier.id is rewritten to the normalized plan even when the server tier disagrees',
         () => {
-            const raw = rawStatus('byok', 'none');
+            const raw = rawStatus('plus', 'all');
             raw.tier.id = 'free' as TierId; // a stale/mismatched tier object
             const status = normalizeAccountStatus(raw);
-            assert.equal(status.plan, 'byok');
-            assert.equal(status.tier.id, 'byok');
+            assert.equal(status.plan, 'plus');
+            assert.equal(status.tier.id, 'plus');
         },
     ],
     [
@@ -120,51 +134,37 @@ const checks: Array<[string, () => void]> = [
         },
     ],
     [
-        'byok lifetime device-limit lock passes through verbatim (the 4th-device wire payload)',
+        'a lifetime holder on a 4th device (wire plan free + byok.overLimit) is just Free, and the device payload is dropped',
         () => {
             // Exact shape of the live /api/me/status response for a lifetime-
-            // unlock owner whose device is beyond the 3-device soft lock
-            // (web-side commit bdead77): plan stays 'free' — the locked state —
-            // and byok.overLimit + deviceCount explain WHY, so Settings can show
-            // the device-limit message instead of a bare Free view.
-            const raw = rawStatus('free', 'none');
+            // unlock owner beyond the old 3-device soft lock. There is no lock
+            // any more (BYOK is free for everyone), so the desktop must not carry
+            // the device-registry state around at all.
+            const raw = rawStatus('free', 'none') as CloudAccountStatus & { byok?: unknown };
             raw.byok = { source: null, deviceLimit: 3, overLimit: true, deviceCount: 3 };
-            const status = normalizeAccountStatus(raw);
+            const status = normalizeAccountStatus(raw) as CloudAccountStatus & { byok?: unknown };
             assert.equal(status.plan, 'free');
             assert.equal(status.tier.id, 'free');
-            assert.deepEqual(status.byok, { source: null, deviceLimit: 3, overLimit: true, deviceCount: 3 });
+            assert.equal(status.byok, undefined, 'the BYOK device-registry payload is dropped');
         },
     ],
     [
-        'a registered lifetime device reports byok source lifetime (plan byok, no over-limit)',
+        'a registered lifetime device and a byok subscription both normalize to Free without the byok payload',
         () => {
-            const raw = rawStatus('byok', 'none');
-            raw.byok = { source: 'lifetime', deviceLimit: 3, overLimit: false, deviceCount: null };
-            const status = normalizeAccountStatus(raw);
-            assert.equal(status.plan, 'byok');
-            assert.deepEqual(status.byok, { source: 'lifetime', deviceLimit: 3, overLimit: false, deviceCount: null });
+            for (const source of ['lifetime', 'subscription'] as const) {
+                const raw = rawStatus('byok', 'none') as CloudAccountStatus & { byok?: unknown };
+                raw.byok = { source, deviceLimit: source === 'lifetime' ? 3 : null, overLimit: false, deviceCount: null };
+                const status = normalizeAccountStatus(raw) as CloudAccountStatus & { byok?: unknown };
+                assert.equal(status.plan, 'free', `${source}: plan`);
+                assert.equal(status.tier.cloudModelGate, 'none', `${source}: gate`);
+                assert.equal(status.byok, undefined, `${source}: payload dropped`);
+            }
         },
     ],
     [
-        'a byok subscription carries source subscription and no device limit',
+        'a plain free payload with no byok field stays free',
         () => {
-            const raw = rawStatus('byok', 'none');
-            raw.byok = { source: 'subscription', deviceLimit: null, overLimit: false, deviceCount: null };
-            const status = normalizeAccountStatus(raw);
-            assert.equal(status.plan, 'byok');
-            assert.deepEqual(
-                status.byok,
-                { source: 'subscription', deviceLimit: null, overLimit: false, deviceCount: null },
-            );
-        },
-    ],
-    [
-        'a plain free payload with no byok field stays free with byok undefined',
-        () => {
-            // Older web builds (before the byok field existed) send no byok
-            // object at all — the desktop must treat that as a normal Free
-            // account, not an over-limit device.
-            const status = normalizeAccountStatus(rawStatus('free', 'none'));
+            const status = normalizeAccountStatus(rawStatus('free', 'none')) as CloudAccountStatus & { byok?: unknown };
             assert.equal(status.plan, 'free');
             assert.equal(status.byok, undefined);
         },

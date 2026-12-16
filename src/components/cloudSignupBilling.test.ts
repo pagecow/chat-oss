@@ -83,7 +83,7 @@ console.log('3 — the model picker greys cloud models out with the unlock push'
     // Who sees the locked group: Cloud filter on, can't run cloud, cloud configured.
     ok(
         selector.includes('const showLockedCloud = cloudEnabled && !canRunCloud && isCloudConfigured();'),
-        'locked group gated on !canRunCloud (signed out / free / BYOK plan)',
+        'locked group gated on !canRunCloud (signed out / free)',
     );
     ok(selector.includes("const canRunCloud = cloudSignedIn && cloudGate !== 'none';"), 'canRunCloud = signed in + paid gate');
     ok(selector.includes('lockedCloudPreview(cloudModels, cloudFullCatalog)'), 'locked rows = saved + curated catalog preview');

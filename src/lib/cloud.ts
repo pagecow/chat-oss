@@ -117,9 +117,9 @@ export const isCloudConfigured = (): boolean => SUPABASE_URL.length > 0 && SUPAB
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
-export type TierId = 'free' | 'plus' | 'max' | 'byok';
+export type TierId = 'free' | 'plus' | 'max';
 // Mirrors the web app's lib/tiers.ts gate vocabulary:
-//   "none"     (Free/BYOK) → no cloud models (BYOK runs on the user's own keys)
+//   "none"     (Free)   → no ChatOSS Cloud models (local, Ollama Cloud and the user's own API keys are free)
 //   "low"      (legacy Starter) → cheapest third of cloud models (low-usage open source)
 //   "mid"      (legacy)  → cheapest two-thirds (unused since Plus moved to "all")
 //   "frontier"           → most expensive third (top-tier closed models)
@@ -129,7 +129,10 @@ export type TierId = 'free' | 'plus' | 'max' | 'byok';
 // only in their monthly usage cap (tier.usageCapUsd), not in model access.
 // Legacy plan ids (starter/pro/ultra) are archived in Stripe but still resolvable;
 // normalizeAccountStatus maps them (starter→plus, pro→max, ultra→max) so legacy
-// subscribers don't get locked out.
+// subscribers don't get locked out. The BYOK plan was RETIRED in v1.38.0 (bring-
+// your-own-key is free in the open-source app); the web app still reports 'byok'
+// for its few legacy holders (older desktop builds depend on that), so
+// normalizeAccountStatus maps it to a plain Free account.
 export type CloudModelGate = 'none' | 'low' | 'mid' | 'frontier' | 'all';
 
 export interface CloudTier {
@@ -151,19 +154,6 @@ export interface CloudAccountStatus {
     usageSpendUsd: number;
     usageCapUsd: number | null;
     usageRemainingUsd: number | null;
-    // BYOK state (web-side 2026-09-09). `source` is 'subscription' on the BYOK
-    // plan, 'lifetime' when THIS device is registered against a lifetime
-    // unlock, and null otherwise. A lifetime unlock covers up to `deviceLimit`
-    // registered devices; a device beyond the limit is SOFT-LOCKED — plan stays
-    // 'free' so the API Keys panel stays locked — and the payload says why
-    // (overLimit: true + deviceCount) so Settings can explain the lock instead
-    // of showing a bare Free view. Older web builds omit the field entirely.
-    byok?: {
-        source: 'subscription' | 'lifetime' | null;
-        deviceLimit: number | null;
-        overLimit: boolean;
-        deviceCount: number | null;
-    };
 }
 
 // The desktop's view of the signed-in user + their tier. `accessToken` is the
@@ -1115,20 +1105,34 @@ type AccountStatusResult =
 // NO per-plan limit on how many cloud models run at once — the monthly usage
 // cap (usageCapUsd) is the only remaining plan limit.
 //
-// Plan ids: the current tiers are free/plus/max/byok. Legacy ids (starter/pro/
-// ultra) are archived in Stripe but still resolvable, so they're MAPPED onto
-// their successors (starter→plus, pro→max, ultra→max) instead of being dropped —
-// a legacy subscriber must not be locked out. A genuinely unknown id defaults
-// to 'free' (the safe, locked state).
+// Plan ids: the current tiers are free/plus/max. Legacy ids (starter/pro/ultra)
+// are archived in Stripe but still resolvable, so they're MAPPED onto their
+// successors (starter→plus, pro→max, ultra→max) instead of being dropped — a
+// legacy subscriber must not be locked out. 'byok' (retired in v1.38.0: bring-
+// your-own-key is free for everyone) becomes a plain Free account, and the
+// BYOK device-registry payload (`byok`) is dropped — nothing is locked behind it
+// any more. A genuinely unknown id defaults to 'free' (the safe, locked state).
 export const normalizeAccountStatus = (raw: CloudAccountStatus): CloudAccountStatus => {
-    const knownPlans: TierId[] = ['free', 'plus', 'max', 'byok'];
-    const legacyPlanMap: Record<string, TierId> = { starter: 'plus', pro: 'max', ultra: 'max' };
-    const plan: TierId = knownPlans.includes(raw.plan)
-        ? raw.plan
-        : (legacyPlanMap[raw.plan] ?? 'free');
+    const knownPlans: string[] = ['free', 'plus', 'max'];
+    const legacyPlanMap: Record<string, TierId> = { starter: 'plus', pro: 'max', ultra: 'max', byok: 'free' };
+    // The wire value is whatever the web app sends — not necessarily a current TierId.
+    const rawPlan = raw.plan as string;
+    // Strip the retired BYOK device-registry field before spreading.
+    const { byok: _retiredByok, ...rest } = raw as CloudAccountStatus & { byok?: unknown };
+    if (rawPlan === 'byok') {
+        return {
+            ...rest,
+            plan: 'free',
+            isPro: false,
+            currentPeriodEnd: null,
+            cancelAtPeriodEnd: false,
+            tier: { id: 'free', name: 'Free', monthlyUsd: 0, usageCapUsd: null, cloudModelGate: 'none' },
+        };
+    }
+    const plan: TierId = knownPlans.includes(rawPlan) ? (rawPlan as TierId) : (legacyPlanMap[rawPlan] ?? 'free');
     const gate: CloudModelGate = raw.tier?.cloudModelGate ?? 'none';
     return {
-        ...raw,
+        ...rest,
         plan,
         tier: { ...raw.tier, id: plan, cloudModelGate: gate },
     };
@@ -1149,10 +1153,10 @@ const fetchAccountStatusResult = async (accessToken: string): Promise<AccountSta
         // cache-buster is also added (belt-and-suspenders for the aip:// proxy and
         // any intermediate) so identical URLs can't be served from any cache layer.
         // The `device` param is the anonymous per-device id (lib/deviceId.ts): the
-        // web app uses it to register this device against a BYOK lifetime unlock
-        // (max 3 devices) and soft-locks a 4th unregistered device by reporting
-        // plan 'free'. A device-id failure must not block the status fetch, so it
-        // degrades to omitting the param.
+        // web app uses it for desktop-device analytics (it also used to register
+        // this device against the retired BYOK lifetime unlock). A device-id
+        // failure must not block the status fetch, so it degrades to omitting
+        // the param.
         const deviceId = await getDeviceId().catch(() => '');
         const bust = `?_t=${Date.now()}${deviceId ? `&device=${encodeURIComponent(deviceId)}` : ''}`;
         const response = await fetch(`${getWebUrl()}/api/me/status${bust}`, {

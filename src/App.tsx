@@ -796,17 +796,7 @@ const App: React.FC = () => {
                 // so a non-paid sample mid-poll means "not there yet", not a real
                 // downgrade — applying it would flip cloudGate to 'none' and make
                 // the picker's cloud rows unclickable for the rest of the session.
-                // EXCEPTION: a sample with byok.overLimit is an authoritative
-                // per-device verdict (the server recomputes device registration
-                // on every /api/me/status call — no mirroring lag involved), so a
-                // registered device whose slot was freed up for another machine
-                // locks on the next refresh instead of riding a stale paid status
-                // until restart.
-                setCloudStatus((prev) =>
-                    prev && isPaidPlan(prev) && !isPaidPlan(status) && status.byok?.overLimit !== true
-                        ? prev
-                        : status,
-                );
+                setCloudStatus((prev) => (prev && isPaidPlan(prev) && !isPaidPlan(status) ? prev : status));
                 setCloudSession(getCachedSession());
             },
             { isCancelled: () => token.cancelled },
@@ -2238,7 +2228,7 @@ const App: React.FC = () => {
     // onSelect callback so Code/Kanban can update their own conversation).
     const handleCloudModelSelect = chatEngine.setModelName;
 
-    // Open the web app's Billing tab (the plan picker: cloud plans + BYOK) in the
+    // Open the web app's Billing tab (the ChatOSS Cloud plan picker) in the
     // browser — every "Upgrade" / "Choose a plan" action in the app lands here.
     const handleCloudUpgrade = useCallback(() => {
         void openCloudAccountPage();

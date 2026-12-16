@@ -35,10 +35,9 @@ const CloudLoginSheet: React.FC<CloudLoginSheetProps> = ({
 
     const configured = isCloudConfigured();
     const signedIn = !!status;
-    // BYOK is a PAID plan whose cloud models are intentionally locked (the user
-    // runs their own keys), so it must NOT get the free-tier "Pick a plan" CTA.
-    const isByok = status?.tier.id === 'byok';
-    const isFree = status?.tier.cloudModelGate === 'none' && !isByok;
+    // A plan without ChatOSS Cloud access (Free) gets the "Pick a plan" CTA. The
+    // retired BYOK plan never reaches here: lib/cloud.ts normalizes it to Free.
+    const isFree = status?.tier.cloudModelGate === 'none';
     // Display-only: usage is shown as a percentage of the plan, never a dollar amount.
     const usageCap = status?.usageCapUsd ?? null;
     const usageSpend = status?.usageSpendUsd ?? 0;
@@ -56,9 +55,7 @@ const CloudLoginSheet: React.FC<CloudLoginSheetProps> = ({
     const gate = status?.tier.cloudModelGate ?? 'none';
     const cloudModelsLabel =
         gate === 'none'
-            ? isByok
-                ? 'None (your own keys)'
-                : 'None (local only)'
+            ? 'Not included'
             : gate === 'low'
               ? 'Low-usage cloud models'
               : gate === 'mid'
@@ -105,7 +102,7 @@ const CloudLoginSheet: React.FC<CloudLoginSheetProps> = ({
                         {periodLabel && (
                             <div className="cloud-account-row">
                                 <span className="cloud-account-label">
-                                    {cancelAtPeriodEnd ? 'Plan ends' : isByok ? 'Renews' : 'Usage resets'}
+                                    {cancelAtPeriodEnd ? 'Plan ends' : 'Usage resets'}
                                 </span>
                                 <span className="cloud-account-value">{periodLabel}</span>
                             </div>
@@ -117,7 +114,8 @@ const CloudLoginSheet: React.FC<CloudLoginSheetProps> = ({
                         {isFree && (
                             <>
                                 <p className="cloud-login-hint" style={{ marginTop: '1rem' }}>
-                                    Pick a plan to unlock cloud models.
+                                    Pick a plan to unlock ChatOSS Cloud models. Local models, Ollama Cloud and your
+                                    own API keys are free.
                                 </p>
                                 <button
                                     type="button"
@@ -125,20 +123,6 @@ const CloudLoginSheet: React.FC<CloudLoginSheetProps> = ({
                                     onClick={() => void openCloudAccountPage()}
                                 >
                                     Choose a plan
-                                </button>
-                            </>
-                        )}
-                        {isByok && (
-                            <>
-                                <p className="cloud-login-hint" style={{ marginTop: '1rem' }}>
-                                    Your BYOK plan runs on your own API keys — no cloud usage.
-                                </p>
-                                <button
-                                    type="button"
-                                    className="modal-save"
-                                    onClick={() => void openCloudAccountPage()}
-                                >
-                                    Manage plan
                                 </button>
                             </>
                         )}

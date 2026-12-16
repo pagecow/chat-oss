@@ -3579,7 +3579,7 @@ button.composer-hint__tokens:hover {
     text-decoration: underline;
 }
 
-/* 🔒 Cloud models the user can't run yet (signed out / free / BYOK plan) — a
+/* 🔒 Cloud models the user can't run yet (signed out / free) — a
    trailing "Cloud models" group of greyed, non-selectable rows plus the unlock
    push ("Create account" / "Choose a plan"), which sits right under the group
    label so it's in view as soon as the group is (the list is capped at 320px).

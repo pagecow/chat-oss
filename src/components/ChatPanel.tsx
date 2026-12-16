@@ -505,16 +505,6 @@ const ContextPopover: React.FC<{
                                 />
                             </div>
                         </>
-                    ) : cloudStatus?.tier.id === 'byok' ? (
-                        // BYOK is a PAID plan with no cloud usage (cloud models are
-                        // intentionally locked — the user runs their own keys), so the
-                        // upgrade CTA below would be wrong. Mirror Settings → Usage.
-                        <div className="ctxpop-cloud-row">
-                            <span className="ctxpop-cloud-label">BYOK plan</span>
-                            <span className="ctxpop-cloud-value">
-                                <span className="ctxpop-cloud-dim">no cloud usage</span>
-                            </span>
-                        </div>
                     ) : (
                         <div className="ctxpop-cloud-cta">
                             <p>

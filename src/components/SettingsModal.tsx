@@ -744,17 +744,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
     if (!open) return null;
 
-    // BYOK lifetime device-limit state (from /api/me/status): a lifetime-unlock
-    // owner whose device is beyond the unlock's device limit is soft-locked as
-    // Free. The panels below branch on this to EXPLAIN the lock (the user did
-    // pay) instead of showing the bare Free view / an upgrade prompt.
-    const byokOverLimit = cloudStatus?.byok?.overLimit === true;
-    const byokDeviceLimit = cloudStatus?.byok?.deviceLimit ?? 3;
-    const byokDeviceCount = cloudStatus?.byok?.deviceCount ?? byokDeviceLimit;
     const openAccount = () => void openExternal(`${getWebUrl()}/account`);
-    // Device management for a BYOK lifetime unlock (freeing a slot) lives on
-    // the web account page's Billing tab.
-    const openBilling = () => void openExternal(`${getWebUrl()}/account?tab=billing`);
 
     // ── API-key mutations (persist live) ──────────────────────────────────────
     const persistProviders = (next: CustomProvider[]) => {
@@ -800,11 +790,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     <span className="settings-account-name" title={cloudStatus.email ?? undefined}>
                         {cloudStatus.email ?? 'Signed in'}
                     </span>
-                    <span className="field-hint">
-                        {/* An over-limit lifetime device reports plan 'free' — label
-                            the real situation instead of a misleading "Free plan". */}
-                        {byokOverLimit ? 'BYOK lifetime — device limit reached' : `${cloudStatus.tier.name} plan`}
-                    </span>
+                    <span className="field-hint">{`${cloudStatus.tier.name} plan`}</span>
                     <button type="button" className="modal-cancel settings-account-btn" onClick={onSignOut}>
                         Sign out
                     </button>
@@ -814,7 +800,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         return (
             <div className="settings-nav-account">
                 <span className="settings-account-name">Not signed in</span>
-                <span className="field-hint">Local Ollama stays free.</span>
+                <span className="field-hint">Local models, Ollama Cloud and your API keys stay free.</span>
                 <button type="button" className="modal-save settings-account-btn" onClick={onSignIn}>
                     Sign in
                 </button>
@@ -1544,40 +1530,6 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             );
         }
         const { tier, usageSpendUsd, usageCapUsd, currentPeriodEnd, cancelAtPeriodEnd } = cloudStatus;
-        // BYOK has no cloud usage at all (usageCapUsd is null and cloud models
-        // are locked) — show BYOK-specific copy instead of the usage bar.
-        const isByok = tier.id === 'byok';
-        // A lifetime-BYOK device beyond the unlock's device limit is soft-locked
-        // as Free — explain the lock instead of a bare "Free / No cloud usage"
-        // card (the user DID pay; the unlock's device slots are just full).
-        if (byokOverLimit) {
-            return (
-                <div className="settings-panel-inner">
-                    <h2 className="settings-panel-title">Usage</h2>
-                    <div className="settings-usage-card">
-                        <div className="settings-usage-row">
-                            <span className="field-label">Plan</span>
-                            <span className="settings-usage-value">BYOK Lifetime — device limit reached</span>
-                        </div>
-                        <div className="settings-usage-row">
-                            <span className="field-label">Devices</span>
-                            <span className="settings-usage-value settings-usage-dim">
-                                {byokDeviceCount} of {byokDeviceLimit} registered — this one isn’t
-                            </span>
-                        </div>
-                    </div>
-                    <p className="field-hint">
-                        This device isn’t registered for BYOK — your lifetime unlock covers up to {byokDeviceLimit}{' '}
-                        devices. Remove one at chatoss.ai/account → Billing to free a slot.
-                    </p>
-                    <div>
-                        <button type="button" className="modal-reset" onClick={openBilling}>
-                            Manage devices
-                        </button>
-                    </div>
-                </div>
-            );
-        }
         const pct = usageCapUsd && usageCapUsd > 0 ? Math.min(100, (usageSpendUsd / usageCapUsd) * 100) : 0;
         // Display-only: usage is shown as a percentage of the plan, never a dollar amount.
         const pctLabel = usageSpendUsd > 0 && pct < 1 ? '<1%' : `${Math.round(pct)}%`;
@@ -1598,14 +1550,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         <span className="field-label">Plan</span>
                         <span className="settings-usage-value">{tier.name}</span>
                     </div>
-                    {isByok ? (
-                        <div className="settings-usage-row">
-                            <span className="field-label">This month</span>
-                            <span className="settings-usage-value settings-usage-dim">
-                                BYOK plan — no cloud usage
-                            </span>
-                        </div>
-                    ) : usageCapUsd != null ? (
+                    {usageCapUsd != null ? (
                         <>
                             <div className="settings-usage-row">
                                 <span className="field-label">This month</span>
@@ -1640,9 +1585,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
 
                 <p className="field-hint">
-                    {isByok
-                        ? 'Your BYOK plan runs on your own API keys — no cloud usage. Local models are always free.'
-                        : 'Only cloud models draw on your plan. Local models are always free.'}
+                    {usageCapUsd != null
+                        ? 'Only ChatOSS Cloud models draw on your plan. Local models, Ollama Cloud and your own API keys are always free.'
+                        : 'Local models, Ollama Cloud and your own API keys are always free. A plan only adds ChatOSS Cloud models.'}
                 </p>
                 <div>
                     <button type="button" className="modal-reset" onClick={openAccount}>

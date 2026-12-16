@@ -34,7 +34,7 @@ interface ModelSelectorProps {
     // The user's SAVED cloud models (from the Models app), intermixed with local
     // models below for a user who can run cloud models. NOT a live catalog —
     // browsing + saving happens in the Models app. For a user who CAN'T run cloud
-    // models yet (signed out / free / BYOK plan) they move into the greyed-out
+    // models yet (signed out / free) they move into the greyed-out
     // "Cloud models" group with the "Create account" / "Choose a plan" push; a
     // paid user's saved model beyond their gate shows "Upgrade".
     cloudModels?: CloudModel[];
@@ -442,8 +442,9 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
     // models. Matches the Models app's canRunCloud rule.
     const canRunCloud = cloudSignedIn && cloudGate !== 'none';
 
-    // 🔒 A user who CAN'T run cloud models yet (signed out, a free account, or a
-    // BYOK plan) sees cloud models GREYED OUT in a trailing "Cloud models" group
+    // 🔒 A user who CAN'T run ChatOSS Cloud models yet (signed out or a free account)
+    // sees them GREYED OUT in a trailing "Cloud models" group (Ollama Cloud rows are
+    // never part of it — they are free)
     // with the push to unlock them — "Create account" (→ chatoss.ai/signup, which
     // lands the new account on the Billing tab) when signed out, "Choose a plan"
     // (→ the Billing tab) when signed in. Those rows leave the runnable list so

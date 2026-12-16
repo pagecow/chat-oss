@@ -695,7 +695,7 @@ src/
     ModelSelector.tsx     Model picker: installed locals + SAVED cloud models (from the Models app) INTERMIXED,
                           pull/delete, capability badges, A–Z/Recent sort + Cloud show/hide filter. Signed-in shows a
                           "Browse & save in the Models app" row (onOpenModelsApp), NOT a live catalog. A user who can't
-                          run cloud models (signed out / free / BYOK plan) gets the greyed-out "Cloud models" group +
+                          run cloud models (signed out / free) gets the greyed-out "Cloud models" group +
                           "Create account" / "Choose a plan" push instead (see "First run / onboarding" below).
     OllamaSetup.tsx       First-run screen — OLLAMA-ONLY: install → open → auto-continue / start / can't reach
                           (see "First run / onboarding" below)
@@ -1008,7 +1008,7 @@ in v1.28.2: first run exists to get a free local model chatting as fast as possi
   pre-install null (DEFAULT_CONTEXT 4096, red at 100%+). `useChat.ts`'s resolve effect also keys on
   `activeModelInstalled`. (The turn itself always re-resolves at send.)
 - **The picker is where cloud is sold** (`ModelSelector.tsx`): a user who CAN'T run cloud models (`!canRunCloud` —
-  signed out, free, or a BYOK plan) gets a trailing **"Cloud models" group** below their runnable models: the push card
+  signed out or free) gets a trailing **"Cloud models" group** below their runnable models: the push card
   right under the label ("Create account" → `startCloudSignup` → `chatoss.ai/signup?desktop=1`, + "Sign in"; signed in
   → "Choose a plan" → `onUpgrade` → the Billing tab), then GREYED, non-selectable rows — the user's saved cloud models +
   curated flagships from the live public catalog (`lib/lockedCloudPreview.ts`, `LOCKED_CLOUD_PREVIEW_IDS`; stale ids are
@@ -1032,7 +1032,7 @@ in v1.28.2: first run exists to get a free local model chatting as fast as possi
 - **Every "Upgrade" / "Choose a plan" opens the Billing tab** (`handleCloudUpgrade` → `openCloudAccountPage` →
   `/account?tab=billing`; also the login sheet's buttons and `CLOUD_UPGRADE_URL`). The login sheet also offers "New to
   ChatOSS? Create an account" (the web login rejects unknown emails). **Web side:** every brand-new account (email OTP,
-  OAuth, email link) lands on `/account?tab=billing&welcome=1` — cloud plans + BYOK — see the web repo's
+  OAuth, email link) lands on `/account?tab=billing&welcome=1` — the ChatOSS Cloud plans — see the web repo's
   `lib/post-auth-redirect.ts`. Guarded by `cloudSignupBilling.test.ts`.
 
 ### ☁️ ChatOSS cloud auth (Supabase) — WEB-CENTRIC flow + its 🔴 gotchas (`src/lib/cloud.ts`)
@@ -4327,7 +4327,7 @@ here it triggers on `makesPickerClaims()` prose with no real mutation and confro
   list) is fed `savedCloudModelList` for its cloud rows instead of the live catalog, so installed locals + saved
   cloud models show together. The `cloudModelsForGate` FALLBACK was removed from the picker (no "preview" list);
   signed-in users also get a "Browse & save in the Models app" row (`onOpenModelsApp` → `setSection('models')`).
-  A user who can't run cloud models (signed out / free / BYOK plan) gets the greyed-out "Cloud models" group + unlock
+  A user who can't run cloud models (signed out / free) gets the greyed-out "Cloud models" group + unlock
   push instead (curated flagships from the live catalog — see "First run / onboarding"). **NB:** the gated `fetchCloudModels`/`cloudModels`/`cloudFullCatalog`
   machinery in `App.tsx` is deliberately KEPT (it's entangled with the cloud-auth flow) — `cloudFullCatalog` now
   feeds the Models app as an instant-display seed rather than the picker.
@@ -4708,7 +4708,11 @@ no-op-returning — the old unconditional return cleared the composer and swallo
 > reads `getCloudModelGate()` for `:cloud`, `ModelSelector` never locks/dims an Ollama row (the
 > `lockedOllamaCloud` group is gone), Settings → API Keys has no sign-in/plan lock screen, and chat-API apps see
 > `:cloud` models as `available`. Only **ChatOSS Cloud** (the OpenRouter proxy at chatoss.ai, `isCloudModel` ids)
-> keeps its gate (`canRunCloud`, `cloudGate`). `lib/freeOllamaCloudByok.test.ts` pins all of this — if you
+> keeps its gate (`canRunCloud`, `cloudGate`). **The BYOK plan no longer exists** (retired in v1.38.0, with the
+> web app's pricing page): `TierId` is `'free' | 'plus' | 'max'`, and `normalizeAccountStatus` (`lib/cloud.ts`)
+> turns the `'byok'` plan the web app still reports for its few legacy holders into a plain Free account and drops
+> the `byok` device-registry payload — no BYOK/lifetime/device-limit UI remains (`byokSurfaces.test.ts` pins that no
+> source file reads `tier.id === 'byok'` again). `lib/freeOllamaCloudByok.test.ts` pins all of this — if you
 > re-gate either path, that test must change deliberately. `isPrivateHostUrl` still scopes **Local Servers** to
 > private hosts (the "free path" invariant below is now only a UI separation: remote providers go in API Keys).
 
