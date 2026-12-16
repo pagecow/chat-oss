@@ -1,6 +1,6 @@
 [package]
 name = "chat-oss"
-version = "1.38.0"
+version = "1.38.1"
 edition = "2021"
 description = "Local desktop chat app powered by Ollama"
 license = "MIT"
