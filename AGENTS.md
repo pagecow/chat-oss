@@ -4111,13 +4111,15 @@ genuinely authoritative for some surface, move the ledger entry — do not delet
 
 A seventh `CodeMode` (`'pr-review'`), listed between **Ask** and **Orchestrate** in `MODE_OPTIONS`; type
 `/pr-review`. Its blank state is a dedicated setup (`pane/PrReviewWorkspace.tsx`): enter a PR URL, choose 1–3
-reviewers — side-by-side cards, each a model AND its own reasoning effort, pre-filled from Settings → PR Review — and
-Start PR Review launches independent child conversations whose live reasoning, tool activity and findings render side
-by side. Once every lane settles, ONE automatic parent turn merges duplicate candidates, verifies the survivors against
-the PR head, and writes a single **Unified review** into the existing thread — no separate results screen. Its
+reviewers — side-by-side cards, each a model AND its own reasoning effort, pre-filled from Settings → PR Review — and a
+separate **Final review** model picker beneath them (remembered as the last choice), then Start PR Review launches independent child conversations whose live reasoning, tool activity and findings render side
+by side. Once EVERY lane is `finished`, ONE automatic parent turn runs on the chosen final-review model (a transient per-turn
+model override, never the composer/input model), merges duplicate candidates, verifies the survivors against
+the PR head, and writes a single **Final review** into the existing thread — no separate results screen. A stopped,
+interrupted, missing, loading or report-less lane keeps the final review waiting until it is continued/restarted and finishes. Its
 `pr_record_findings` tool saves the canonical head-pinned findings on the parent message; later rounds carry those stable
-keys and resolution states (`open`, `fixed`, `partial`, `regressed`, `answered`, `not_attempted`) forward. The synthesis
-cannot stage, post, or offer a follow-up; an interrupted/incomplete one shows only a small **Retry unified review** row.
+keys and resolution states (`open`, `fixed`, `partial`, `regressed`, `answered`, `not_attempted`) forward. The final-review turn
+cannot stage, post, or offer a follow-up; an interrupted/incomplete one shows only a small **Retry final review** row.
 The parent composer stays available; follow-ups form ONE thread below the columns and receive every round's
 latest reports as context. Asked for another pass, the agent calls `offer_follow_up_review` and a pre-filled box appears
 (nothing runs until the user starts it) — that becomes Round 2, 3, … inline. Only an explicit user request plus

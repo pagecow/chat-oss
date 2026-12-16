@@ -15,7 +15,7 @@ export interface PrReviewFinding {
     line?: number;
     /** The defect in one sentence, not the public comment's exact wording. */
     summary: string;
-    /** What the unified reviewer independently inspected: callers, consumers, CI, etc. */
+    /** What the final reviewer independently inspected: callers, consumers, CI, etc. */
     evidence: string;
     /** Reviewer model names that proposed the same underlying issue. */
     reviewers: string[];
@@ -61,12 +61,12 @@ export const latestPrReviewFindingSnapshot = (messages: readonly FindingMessage[
     return undefined;
 };
 
-/** Compact context shared by a follow-up's lanes and its eventual unified reviewer. */
+/** Compact context shared by a follow-up's lanes and its eventual final reviewer. */
 export const formatPrReviewPriorFindings = (snapshot: PrReviewFindingSnapshot | undefined): string => {
     if (!snapshot) return '';
     if (snapshot.findings.length === 0) {
         return [
-            `Earlier unified findings at ${snapshot.headSha}: none survived verification.`,
+            `Earlier final-review findings at ${snapshot.headSha}: none survived verification.`,
             'Treat that as a clear baseline, not missing history. Report only newly verified findings in this round.',
         ].join('\n');
     }
@@ -74,11 +74,11 @@ export const formatPrReviewPriorFindings = (snapshot: PrReviewFindingSnapshot | 
         const location = `${finding.path}${finding.line ? `:${finding.line}` : ''}`;
         return [
             `- ${finding.key} [${finding.status}; ${finding.severity}; ${location}] ${finding.summary}`,
-            `  Evidence at the last unified review: ${finding.evidence}`,
+            `  Evidence at the last final review: ${finding.evidence}`,
         ].join('\n');
     });
     return [
-        `Earlier unified findings at ${snapshot.headSha}:`,
+        `Earlier final-review findings at ${snapshot.headSha}:`,
         ...rows,
         'For every earlier finding, establish its current state from the new head: fixed, partial, regressed, answered, or not_attempted. Reuse its key. Do not re-file it as new, and do not let a reply alone settle it.',
     ].join('\n');

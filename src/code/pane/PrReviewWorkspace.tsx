@@ -23,6 +23,8 @@ import {
     latestPrReviewRound,
     prReviewAgentStatus,
     readLastPrReviewLineup,
+    readLastPrReviewUnifiedModel,
+    rememberPrReviewUnifiedModel,
     reviewersFromDefaults,
     prReviewLaneIds,
     prReviewOfferState,
@@ -67,6 +69,37 @@ const useReviewerEffort = (chat: KanbanChatProps, models: readonly string[]) => 
         return { levelsFor, defaultFor, effortOf, resolve };
     }, [options, chat.defaultEffort]);
 };
+
+interface ReviewModelSelectorProps {
+    chat: KanbanChatProps;
+    model: string;
+    onSelect: (model: string) => void;
+}
+
+/** One model picker wired to the shared chat/model props. Used by the parallel reviewer
+ *  cards and by the compact unified-reviewer card below them. */
+const ReviewModelSelector: React.FC<ReviewModelSelectorProps> = ({ chat, model, onSelect }) => (
+    <ModelSelector
+        models={chat.models}
+        activeModel={model}
+        ollamaState={chat.ollamaState}
+        pulls={chat.pulls}
+        cloudModels={chat.cloudModels}
+        cloudFullCatalog={chat.cloudFullCatalog}
+        cloudGate={chat.cloudGate}
+        cloudSignedIn={chat.cloudSignedIn}
+        onCloudSignIn={chat.onCloudSignIn}
+        onUpgrade={chat.onUpgrade}
+        onOpenModelsApp={chat.onOpenModelsApp}
+        onSelect={onSelect}
+        onOpen={chat.onRefreshModels}
+        onPull={chat.onPullModel}
+        onCancelPull={chat.onCancelPull}
+        onDelete={chat.onDeleteModel}
+        onUnsave={chat.onUnsaveModel}
+        onSaveCloudModel={chat.onSaveCloudModel}
+    />
+);
 
 interface ReviewerRowsProps {
     chat: KanbanChatProps;
@@ -128,25 +161,10 @@ const ReviewerRows: React.FC<ReviewerRowsProps> = ({ chat, reviewers, onChange, 
                                     </button>
                                 )}
                             </div>
-                            <ModelSelector
-                                models={chat.models}
-                                activeModel={model}
-                                ollamaState={chat.ollamaState}
-                                pulls={chat.pulls}
-                                cloudModels={chat.cloudModels}
-                                cloudFullCatalog={chat.cloudFullCatalog}
-                                cloudGate={chat.cloudGate}
-                                cloudSignedIn={chat.cloudSignedIn}
-                                onCloudSignIn={chat.onCloudSignIn}
-                                onUpgrade={chat.onUpgrade}
-                                onOpenModelsApp={chat.onOpenModelsApp}
+                            <ReviewModelSelector
+                                chat={chat}
+                                model={model}
                                 onSelect={(next) => pickModel(index, next)}
-                                onOpen={chat.onRefreshModels}
-                                onPull={chat.onPullModel}
-                                onCancelPull={chat.onCancelPull}
-                                onDelete={chat.onDeleteModel}
-                                onUnsave={chat.onUnsaveModel}
-                                onSaveCloudModel={chat.onSaveCloudModel}
                             />
                             <div className="code-prreview-effort-line">
                                 <span className="code-prreview-effort-label">Effort</span>
@@ -211,7 +229,15 @@ export const PrReviewSetup: React.FC<SetupProps> = ({ chat, engine, embedded }) 
         const remembered = readLastPrReviewLineup().filter((reviewer) => usable(reviewer.model));
         return remembered.length > 0 ? remembered : [{ model: engine.modelName }];
     };
+    const initialUnifiedModel = (): string => {
+        const installed = new Set(chat.models.map((model) => model.name));
+        const usable = (name: string) => installed.has(name) || isCloudModelName(name) || isCustomModelName(name);
+        const remembered = readLastPrReviewUnifiedModel();
+        return remembered && usable(remembered) ? remembered : engine.modelName;
+    };
     const [reviewers, setReviewers] = useState<PrReviewReviewer[]>(initialLineup);
+    const [synthesisModel, setSynthesisModel] = useState<string>(initialUnifiedModel);
+    const unifiedTouched = useRef(false);
     // Until the user changes the lineup themselves, it follows what it is derived from: the installed-model list
     // (which can arrive AFTER this mounts — on a cold start Ollama has not answered yet, and every saved local
     // model looked "unavailable"), Settings → PR Review (saved while this setup is on screen) and the chat's model.
@@ -226,6 +252,11 @@ export const PrReviewSetup: React.FC<SetupProps> = ({ chat, engine, embedded }) 
         );
         // eslint-disable-next-line react-hooks/exhaustive-deps -- re-derived when one of its sources changes
     }, [chat.models, chat.prReviewDefaultReviewers, engine.modelName]);
+    useEffect(() => {
+        if (unifiedTouched.current) return;
+        setSynthesisModel(initialUnifiedModel());
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- re-derived when its sources change
+    }, [chat.models, engine.modelName]);
     const effort = useReviewerEffort(
         chat,
         reviewers.map((reviewer) => reviewer.model),
@@ -235,9 +266,10 @@ export const PrReviewSetup: React.FC<SetupProps> = ({ chat, engine, embedded }) 
 
     const start = () => {
         const lineup = effort.resolve(reviewers);
-        const result = engine.startPrReview(url, lineup);
+        const result = engine.startPrReview(url, lineup, synthesisModel);
         setError(result.ok ? null : result.error);
         if (result.ok) {
+            rememberPrReviewUnifiedModel(synthesisModel);
             try {
                 // Remember the efforts the user CHOSE, not the resolved defaults: an effort left at "default"
                 // follows Settings next time instead of being pinned to today's default.
@@ -265,7 +297,7 @@ export const PrReviewSetup: React.FC<SetupProps> = ({ chat, engine, embedded }) 
             >
                 <div className="code-prreview-kicker">Parallel PR Review</div>
                 <h1>Review a pull request</h1>
-                <p>Run up to three models independently, compare their findings, then keep the discussion going below.</p>
+                <p>Run up to three models independently, then choose the model for the final review, which takes their original findings into account and gives you one verified result.</p>
                 <label className="code-prreview-field">
                     <span>Pull request URL</span>
                     <input
@@ -300,6 +332,23 @@ export const PrReviewSetup: React.FC<SetupProps> = ({ chat, engine, embedded }) 
                     title="Review models"
                     hint="Choose 1–3, each with its own reasoning effort. Every reviewer has its own conversation and findings."
                 />
+                <div className="code-prreview-unified-block">
+                    <div className="code-prreview-unified-copy">
+                        <span className="code-prreview-model-number">Final review</span>
+                        <small>This is the final review. It runs after every parallel reviewer finishes and takes the original parallel review findings into account.</small>
+                    </div>
+                    <div className="code-prreview-unified-picker" role="group" aria-label="Final review model">
+                        <ReviewModelSelector
+                            chat={chat}
+                            model={synthesisModel}
+                            onSelect={(next) => {
+                                unifiedTouched.current = true;
+                                setSynthesisModel(next);
+                                setError(null);
+                            }}
+                        />
+                    </div>
+                </div>
                 {error && <div className="code-prreview-setup-error" role="alert">{error}</div>}
                 <button type="submit" className="code-prreview-start">
                     Start PR Review
@@ -566,6 +615,7 @@ export const PrReviewWorkspace: React.FC<WorkspaceProps> = ({ parentId, batch, r
     const finished = statuses.filter((status) => status === 'finished').length;
     const working = statuses.filter((status) => status === 'running' || status === 'awaiting').length;
     const needsApproval = statuses.filter((status) => status === 'awaiting').length;
+    const allFinished = statuses.length === batch.agents.length && statuses.every((status) => status === 'finished');
     const [synthesisActionError, setSynthesisActionError] = useState<string | null>(null);
     const retrySynthesis = () => {
         setSynthesisActionError(null);
@@ -627,15 +677,15 @@ export const PrReviewWorkspace: React.FC<WorkspaceProps> = ({ parentId, batch, r
                     {batch.synthesis.status === 'running' ? (
                         <>
                             <span className="code-prreview-status-pulse" aria-hidden="true" />
-                            <span>Unifying and independently verifying findings…</span>
+                            <span>Final review is verifying the parallel findings…</span>
                         </>
                     ) : batch.synthesis.status === 'pending' ? (
-                        <span>Preparing unified review…</span>
+                        <span>{allFinished ? 'Preparing final review…' : 'Final review waits for all reviewers to finish.'}</span>
                     ) : (
                         <>
-                            <span>The unified review didn’t finish.</span>
+                            <span>The final review didn’t finish.</span>
                             <button type="button" className="code-prreview-synthesis-retry" onClick={retrySynthesis}>
-                                Retry unified review
+                                Retry final review
                             </button>
                             {synthesisActionError && <span role="alert">{synthesisActionError}</span>}
                         </>
@@ -674,7 +724,7 @@ const PrReviewFollowUpBox: React.FC<FollowUpBoxProps> = ({ parent, messageId, of
         : prReviewLaneIds(parent).some(live)
           ? 'A reviewer is still working or waiting for you. Start this once it’s done, or stop it.'
           : latestPrReviewRound(parent)?.synthesis?.status === 'pending' || latestPrReviewRound(parent)?.synthesis?.status === 'running'
-            ? 'Wait for the unified review to finish, or retry it if it was interrupted.'
+            ? 'Wait for the final review to finish, or retry it if it was interrupted.'
             : null;
     const start = () => {
         const result = engine.startPrReviewFollowUp(parent.id, messageId, effort.resolve(reviewers), focus);

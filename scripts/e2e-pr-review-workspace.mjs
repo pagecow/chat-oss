@@ -77,6 +77,13 @@ try {
     eq(await page.getByRole('button', { name: '+ Add model', exact: true }).count(), 0, 'the cap is three reviewers');
     await page.getByRole('button', { name: 'Remove reviewer 3', exact: true }).click();
     eq(await page.locator('.code-prreview-model-row').count(), 2, 'a reviewer can be removed before starting');
+    eq(await page.locator('.code-prreview-unified-block').count(), 1, 'the final review has its own selector beneath the reviewer cards');
+    const finalCopy = await page.locator('.code-prreview-unified-copy').innerText();
+    ok(/final review/i.test(finalCopy) && /original parallel review findings/i.test(finalCopy), 'the setup explains that the final review takes the original parallel review findings into account');
+    const lastReviewerBox = await page.locator('.code-prreview-model-row').last().boundingBox();
+    const unifiedBox = await page.locator('.code-prreview-unified-block').boundingBox();
+    ok(Boolean(lastReviewerBox && unifiedBox && unifiedBox.y >= lastReviewerBox.y + lastReviewerBox.height), 'the final review selector sits below the parallel reviewer cards');
+    ok(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), 'the fourth picker does not overflow the setup');
     if (SHOTS) await page.screenshot({ path: join(SHOTS, 'pr-review-setup.png'), fullPage: true });
 
     await page.getByRole('button', { name: /^Start PR Review/ }).click();
@@ -100,6 +107,9 @@ try {
     // The providers are not needed for this layout test. Stop any lanes still live.
     const stopButtons = page.locator('.code-prreview-agent-head button');
     for (let index = 0; index < 2 && (await stopButtons.count()) > 0; index += 1) await stopButtons.first().click();
+    await page.getByText('Final review waits for all reviewers to finish.').waitFor();
+    eq(await page.locator('.code-prreview-synthesis.is-running').count(), 0, '🔴 stopping reviewers never starts the final review before they are finished');
+    if (SHOTS) await page.screenshot({ path: join(SHOTS, 'pr-review-waiting-for-reviewers.png'), fullPage: true });
 
     await page.locator('.code-chat-composer textarea').fill('Compare these findings');
     await page.locator('.code-chat-composer textarea').press('Enter');
@@ -107,7 +117,7 @@ try {
     // Stop it so the queued follow-up drains; the fake-provider e2e covers synthesis itself.
     const stopSynthesis = page.locator('.code-chat-composer .composer-send.stop');
     if (await stopSynthesis.count()) await stopSynthesis.click();
-    await page.getByText('Unified review & follow-up', { exact: true }).waitFor();
+    await page.getByText('Final review & follow-up', { exact: true }).waitFor();
     eq(await page.locator('.code-prreview-has-batch > .turn .msg.user').count(), 1, 'the follow-up is ONE parent thread below the review columns');
     ok((await page.locator('.code-prreview-has-batch > .turn').last().innerText()).includes('Compare these findings'), 'the follow-up message renders below the parallel findings');
     ok(await page.locator('.code-chat-composer textarea').isVisible(), 'and the composer remains available afterwards');
@@ -290,7 +300,7 @@ try {
     await page3.locator('.code-prreview-agent').first().waitFor();
     ok(await page3.locator('.code-prreview-workspace').count(), 'starting the review swaps the setup for the live workspace');
     ok((await page3.locator('.code-chat-messages').innerText()).includes('switch to main branch'), 'the pre-review conversation stays below the review');
-    ok(/unified review & follow-up/i.test(await page3.locator('.code-chat-messages').innerText()), 'and is marked as the unified/follow-up thread');
+    ok(/final review & follow-up/i.test(await page3.locator('.code-chat-messages').innerText()), 'and is marked as the final-review/follow-up thread');
     ok(pageErrors3.length === 0, `no page errors during the mid-conversation switch (${pageErrors3.join(' | ')})`);
     await ctx3.close();
 

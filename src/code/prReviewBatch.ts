@@ -47,6 +47,9 @@ export interface PrReviewBatch {
     /** Follow-up rounds: the parent message whose box started this round. The round's
      *  columns render under that message, in the conversation's own order. */
     offerMessageId?: string;
+    /** The model the automatic final reviewer runs on. Absent on legacy rounds, which
+     *  keep the old behavior of using the parent conversation's model. */
+    synthesisModel?: string;
     /** New rounds only: the automatic parent pass that deduplicates and independently
      *  verifies the lanes' candidate findings. Absent on legacy rounds, which never
      *  start a surprise model call when opened after an update. */
@@ -109,6 +112,26 @@ export const reviewersFromDefaults = (
  *  sets no defaults. `{ model, thinkLevel }` rows since v1.36.0; plain model names (older
  *  builds) still read. */
 export const PR_REVIEW_LAST_LINEUP_KEY = 'chatoss.prReview.models.v1';
+/** The last model chosen for the unified/final reviewer in the setup form. */
+export const PR_REVIEW_LAST_UNIFIED_MODEL_KEY = 'chatoss.prReview.unifiedModel.v1';
+
+export const readLastPrReviewUnifiedModel = (): string => {
+    try {
+        const raw = localStorage.getItem(PR_REVIEW_LAST_UNIFIED_MODEL_KEY);
+        return typeof raw === 'string' ? raw.trim() : '';
+    } catch {
+        return '';
+    }
+};
+
+export const rememberPrReviewUnifiedModel = (model: string): void => {
+    try {
+        const trimmed = model.trim();
+        if (trimmed) localStorage.setItem(PR_REVIEW_LAST_UNIFIED_MODEL_KEY, trimmed);
+    } catch {
+        // Storage full / unavailable — the choice simply isn't remembered.
+    }
+};
 
 export const readLastPrReviewLineup = (): PrReviewReviewer[] => {
     try {
@@ -173,27 +196,26 @@ export const withPrReviewRoundSynthesis = (
 
 export type PrReviewSynthesisReadiness = 'wait' | 'ready' | 'empty';
 
-/** Whether every lane has settled and at least one left a report the parent can verify.
- *  Stopped/interrupted lanes are allowed: their partial reports remain evidence, and the
- *  synthesis prompt must name the reduced coverage instead of pretending they finished. */
+/** Whether EVERY lane finished with a report the parent can verify. A stopped,
+ *  interrupted, missing or still-loading lane keeps synthesis waiting: the user may
+ *  continue/restart it, and only a complete set of reviewers may feed the final pass. */
 export const prReviewSynthesisReadiness = (
     round: PrReviewBatch,
     conversations: readonly CodeConversation[],
     statuses: Record<string, 'running' | 'awaiting' | null | undefined>,
 ): PrReviewSynthesisReadiness => {
-    const laneStatuses = round.agents.map((agent) =>
-        prReviewAgentStatus(
+    const lanes = round.agents.map((agent) => ({
+        agent,
+        conversation: conversations.find((conversation) => conversation.id === agent.conversationId),
+        status: prReviewAgentStatus(
             conversations.find((conversation) => conversation.id === agent.conversationId),
             statuses[agent.conversationId] ?? undefined,
         ),
+    }));
+    if (lanes.some((lane) => lane.status !== 'finished')) return 'wait';
+    const hasReport = lanes.every((lane) =>
+        lane.conversation?.messages.some((message) => message.role === 'assistant' && (message.content.trim().length > 0 || message.pendingPrReview)),
     );
-    if (laneStatuses.some((status) => status === 'running' || status === 'awaiting' || status === 'loading' || status === 'queued')) {
-        return 'wait';
-    }
-    const hasReport = round.agents.some((agent) => {
-        const lane = conversations.find((conversation) => conversation.id === agent.conversationId);
-        return lane?.messages.some((message) => message.role === 'assistant' && (message.content.trim().length > 0 || message.pendingPrReview));
-    });
     return hasReport ? 'ready' : 'empty';
 };
 /** What starting a review writes onto the visible parent chat: its PR title, PR Review
@@ -255,7 +277,7 @@ export const prReviewLaneInstructions = (url: string, focus?: string, priorFindi
         `Review this GitHub pull request: ${url}\n\n` +
         'Open it with pr_open, complete the review workflow, and brief me with your findings. ' +
         'This is one independent lane of a parallel review. Do not post anything unless I explicitly ask and approve the exact review. ' +
-        'Do not stage a review or offer another round in this lane; the visible parent handles unified findings and follow-ups.';
+        'Do not stage a review or offer another round in this lane; the visible parent handles the final review and follow-ups.';
     const previous = priorFindings
         ? `\n\n${formatPrReviewPriorFindings(priorFindings)}\n\nIn your report, give every earlier finding's status and evidence before listing any new findings.`
         : '';

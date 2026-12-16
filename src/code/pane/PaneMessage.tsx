@@ -330,7 +330,7 @@ const PaneMessage: React.FC<PaneMessageProps> = React.memo(
                         new one. The badge is what keeps a resumed turn from
                         reading as a second conversation above the user's input. */}
                     {message.prReviewSynthesisRound !== undefined ? (
-                        <span className="msg-wake-tag">Unified review</span>
+                        <span className="msg-wake-tag">Final review</span>
                     ) : (
                         message.wakeContinuation && <span className="msg-wake-tag">Background work</span>
                     )}

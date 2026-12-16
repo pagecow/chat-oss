@@ -256,7 +256,7 @@ export const PR_RECORD_FINDINGS_TOOL: ToolDefinition = {
                             path: { type: 'string', description: 'Repository-relative file most responsible for the issue.' },
                             line: { type: 'number', description: 'Optional current head line that best locates the issue.' },
                             summary: { type: 'string', description: 'One concise sentence: the defect and its consequence.' },
-                            evidence: { type: 'string', description: 'Concrete proof inspected by THIS unified reviewer: code, callers/writers, tests or CI, and the trigger.' },
+                            evidence: { type: 'string', description: 'Concrete proof inspected by THIS final reviewer: code, callers/writers, tests or CI, and the trigger.' },
                             reviewers: { type: 'array', items: { type: 'string' }, description: 'Reviewer model names whose candidates were merged into this finding.' },
                         },
                         required: ['key', 'status', 'severity', 'path', 'summary', 'evidence', 'reviewers'],

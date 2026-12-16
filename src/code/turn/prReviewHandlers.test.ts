@@ -1149,7 +1149,7 @@ console.log('pr_record_findings — canonical local state, never a GitHub write'
     const r = await h.run('pr_record_findings', RECORD_ARGS, { conversation: { prReviewBatch: RECORD_ROUND, messages: RECORD_TURN } });
     expectOneResult(r.rec, 'pr_record_findings', eq, 'the recorder answers exactly once');
     const patch = r.rec.patches.find((entry) => entry.prReviewFindings);
-    eq(patch?.prReviewSynthesisRound, 123, 'the assistant message is marked as this round’s unified review');
+    eq(patch?.prReviewSynthesisRound, 123, 'the assistant message is marked as this round’s final review');
     eq(patch?.prReviewFindings?.headSha, HEAD_SHA, 'the record is pinned to the PR head actually opened');
     eq(patch?.prReviewFindings?.findings[0].key, 'stale-auth-retry', 'the canonical key is persisted');
     includes(r.text, 'nothing was staged or written to GitHub', 'the model is told this was local only');
@@ -1168,7 +1168,7 @@ console.log('pr_record_findings — canonical local state, never a GitHub write'
     includes(missing.text, 'No pull request is loaded', 'the parent must open the PR before recording against its head');
 
     const ordinary = await h.run('pr_record_findings', RECORD_ARGS, { conversation: { prReviewBatch: RECORD_ROUND } });
-    includes(ordinary.text, 'only during that round’s automatic unified review', 'an ordinary parent reply cannot overwrite the baseline');
+    includes(ordinary.text, 'only during that round’s automatic final review', 'an ordinary parent reply cannot overwrite the baseline');
     eq(ordinary.rec.patches.filter((entry) => entry.prReviewFindings).length, 0, 'and writes no canonical record');
 
     const repeated = await h.run('pr_record_findings', RECORD_ARGS, {
@@ -1182,7 +1182,7 @@ console.log('pr_record_findings — canonical local state, never a GitHub write'
             messages: [{ id: 'unified', role: 'assistant', content: 'Working', timestamp: 1, prReviewSynthesisRound: 123 }],
         },
     });
-    includes(blocked.text, 'disabled during the automatic unified review', 'a model cannot stage a GitHub review from the automatic turn');
+    includes(blocked.text, 'disabled during the automatic final review', 'a model cannot stage a GitHub review from the automatic turn');
     eq(h.sessions.get('convo-1')!.staged.length, 0, 'and no staged comment is created');
 }
 

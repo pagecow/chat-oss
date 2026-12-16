@@ -1126,16 +1126,16 @@ const handlePrRecordFindings = (ctx: PrReviewToolContext): ToolOutcome => {
     }
     const round = prReviewRounds(conversation).find((entry) => entry.startedAt === parsed.value.round_started_at);
     if (!round) {
-        ctx.toolResult(`Error: round_started_at ${parsed.value.round_started_at} does not name a round owned by this parent. Use the exact identity from the unified-review instruction.`);
+        ctx.toolResult(`Error: round_started_at ${parsed.value.round_started_at} does not name a round owned by this parent. Use the exact identity from the final-review instruction.`);
         return 'next';
     }
     const currentAssistant = [...conversation.messages].reverse().find((message) => message.role === 'assistant');
     if (!round.synthesis || currentAssistant?.prReviewSynthesisRound !== parsed.value.round_started_at) {
-        ctx.toolResult('Error: pr_record_findings is available only during that round’s automatic unified review. An ordinary parent reply cannot rewrite the canonical baseline.');
+        ctx.toolResult('Error: pr_record_findings is available only during that round’s automatic final review. An ordinary parent reply cannot rewrite the canonical baseline.');
         return 'next';
     }
     if (currentAssistant.prReviewFindings) {
-        ctx.toolResult('Error: this unified review already recorded its canonical findings. Do not record a second copy; finish the report.');
+        ctx.toolResult('Error: this final review already recorded its canonical findings. Do not record a second copy; finish the report.');
         return 'next';
     }
     const session = requireSession(ctx);
@@ -1153,7 +1153,7 @@ const handlePrRecordFindings = (ctx: PrReviewToolContext): ToolOutcome => {
     };
     ctx.patch({ prReviewSynthesisRound: parsed.value.round_started_at, prReviewFindings: record });
     ctx.gear(PR_RECORD_FINDINGS_NAME, `${parsed.value.findings.length} canonical finding${parsed.value.findings.length === 1 ? '' : 's'} · local only`);
-    ctx.toolResult(`Recorded ${parsed.value.findings.length} canonical finding${parsed.value.findings.length === 1 ? '' : 's'} for ${round.label} at ${session.meta.headSha}. This was saved only to the parent conversation; nothing was staged or written to GitHub. End with the unified findings report.`);
+    ctx.toolResult(`Recorded ${parsed.value.findings.length} canonical finding${parsed.value.findings.length === 1 ? '' : 's'} for ${round.label} at ${session.meta.headSha}. This was saved only to the parent conversation; nothing was staged or written to GitHub. End with the final findings report.`);
     return 'next';
 };
 
@@ -1167,7 +1167,7 @@ export async function handlePrReviewTool(ctx: PrReviewToolContext): Promise<Tool
         currentAssistant?.prReviewSynthesisRound !== undefined &&
         (ctx.toolName === PR_STAGE_COMMENT_NAME || ctx.toolName === PR_UNSTAGE_COMMENT_NAME || ctx.toolName === PR_POST_REVIEW_NAME)
     ) {
-        ctx.toolResult(`Error: ${ctx.toolName} is disabled during the automatic unified review. Finish verifying and recording the findings; the user can request any GitHub review afterwards.`);
+        ctx.toolResult(`Error: ${ctx.toolName} is disabled during the automatic final review. Finish verifying and recording the findings; the user can request any GitHub review afterwards.`);
         return 'next';
     }
     try {

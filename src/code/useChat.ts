@@ -5142,7 +5142,8 @@ export function useChat({
             // the default model — exactly what it shows when it IS on screen
             // (`activeModel` = its model ?? the default), so a user's send is unchanged.
             const ownModel = conversationsRef.current.find((conversation) => conversation.id === conversationId)?.model;
-            const model = options?.model ?? ownModel ?? chat.modelName;
+            const hasTransientModel = typeof options?.transientModel === 'string' && options.transientModel.trim().length > 0;
+            const model = options?.model ?? (hasTransientModel ? options?.transientModel : undefined) ?? ownModel ?? chat.modelName;
             noteModelUsed(model);
             const modelInfo = chat.models.find((entry) => entry.name === model);
             // Cloud (OpenRouter) models aren't in chat.models (they come from the
@@ -5211,7 +5212,7 @@ export function useChat({
             // user picked there is about THIS re-run, not the chat's standing
             // choice. Code passes none, so its resolution is unchanged.
             const useThinking = modelThinkingSupported
-                ? (options?.thinkLevel ?? convo?.thinkLevel ?? chat.defaultEffort ?? modelInfo?.thinkDefault)
+                ? (options?.thinkLevel ?? (hasTransientModel ? undefined : convo?.thinkLevel) ?? chat.defaultEffort ?? modelInfo?.thinkDefault)
                 : undefined;
             // 🔴 The turn runs in the CONVERSATION's project, never just "whatever
             // folder happens to be open". The sidebar groups this chat under its
@@ -5382,7 +5383,9 @@ export function useChat({
                         ? (options?.title ?? createTitle(content))
                         : conversation.title,
                 projectRoot: conversation.projectRoot ?? projectRoot,
-                model,
+                // A transient per-turn model (PR Review final reviewer) must not replace
+                // the conversation's own composer/input model.
+                ...(hasTransientModel ? {} : { model }),
                 // `think` records that this turn is reasoning (true when the model
                 // supports it); the effort LEVEL lives in thinkLevel, set separately.
                 ...(useThinking !== undefined ? { think: true } : {}),
@@ -6984,6 +6987,7 @@ export function useChat({
         (
             rawUrl: string,
             rawReviewers: readonly (string | PrReviewReviewer)[],
+            rawSynthesisModel?: string,
         ): { ok: true } | { ok: false; error: string } => {
             const setup = validatePrReviewSetup(rawUrl, rawReviewers);
             if (!setup.ok) return setup;
@@ -7020,7 +7024,21 @@ export function useChat({
                 }),
             }));
             const startedAt = Date.now();
-            const startedBatch: PrReviewBatch = { url: setup.url, label: setup.label, agents, startedAt, synthesis: newPrReviewSynthesis(startedAt) };
+            const synthesisModel =
+                (typeof rawSynthesisModel === 'string' ? rawSynthesisModel.trim() : '') ||
+                parent.model ||
+                chat.modelName ||
+                setup.reviewers[0]?.model ||
+                '';
+            if (!synthesisModel) return { ok: false, error: 'Choose a model for the final review.' };
+            const startedBatch: PrReviewBatch = {
+                url: setup.url,
+                label: setup.label,
+                agents,
+                startedAt,
+                synthesisModel,
+                synthesis: newPrReviewSynthesis(startedAt),
+            };
             const withBatch = (conversation: CodeConversation): CodeConversation =>
                 // 🔴 Keeps the parent's own `model` intact (the input model is the user's
                 // choice, disconnected from the reviewers' models) — see the helper.
@@ -7081,7 +7099,7 @@ export function useChat({
                 };
             }
             if (latest.synthesis?.status === 'pending' || latest.synthesis?.status === 'running') {
-                return { ok: false, error: 'Wait for the unified review to finish, or retry it if it was interrupted.' };
+                return { ok: false, error: 'Wait for the final review to finish, or retry it if it was interrupted.' };
             }
             const setup = validatePrReviewSetup(latest.url, rawReviewers);
             if (!setup.ok) return setup;
@@ -7107,6 +7125,7 @@ export function useChat({
                 agents,
                 startedAt,
                 offerMessageId,
+                ...(latest.synthesisModel ? { synthesisModel: latest.synthesisModel } : {}),
                 synthesis: newPrReviewSynthesis(startedAt),
                 ...(priorFindings ? { priorFindings } : {}),
                 ...(focus ? { focus } : {}),
@@ -7262,7 +7281,7 @@ export function useChat({
         [updateConversation],
     );
 
-    // ── Automatic unified review ───────────────────────────────────────────────
+    // ── Automatic final review ────────────────────────────────────────────────
     // One parent/round pair is claimed through BOTH history hydration and the model
     // turn. The persisted status is deliberately explicit: a reload or a prose-only
     // answer becomes retryable, never an invisible infinite retry loop.
@@ -7340,6 +7359,7 @@ export function useChat({
                     mode: 'pr-review',
                     hiddenUserMessage: true,
                     prReviewSynthesisRound: roundStartedAt,
+                    ...(currentRound.synthesisModel ? { transientModel: currentRound.synthesisModel } : {}),
                 });
                 // Do NOT judge completion from conversationsRef here: runTurn's last
                 // message patch may still be waiting for a React render. The reactive
@@ -7404,7 +7424,7 @@ export function useChat({
                     if (prReviewRunIsLive(parent.id) || liveAttempt) continue;
                     patchPrReviewSynthesis(parent.id, round.startedAt, completedPrReviewSynthesis(parent.messages, round.startedAt)
                         ? { ...synthesis, status: 'done', updatedAt: Date.now(), error: undefined }
-                        : { ...synthesis, status: 'failed', updatedAt: Date.now(), error: 'The unified review did not save a complete verified findings record. Retry to reconcile the saved reports.' });
+                        : { ...synthesis, status: 'failed', updatedAt: Date.now(), error: 'The final review did not save a complete verified findings record. Retry to reconcile the saved reports.' });
                     continue;
                 }
                 if (prReviewRunIsLive(parent.id) || round.agents.some((agent) => prReviewRunIsLive(agent.conversationId))) continue;

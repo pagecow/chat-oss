@@ -114,7 +114,7 @@ console.log('refusals: a lane, and a chat with no review');
         },
     });
     handleOfferFollowUpReview(automatic.ctx);
-    includes(automatic.rec.results[0]?.content ?? '', 'disabled during the automatic unified review', 'the automatic turn cannot offer another round');
+    includes(automatic.rec.results[0]?.content ?? '', 'disabled during the automatic final review', 'the automatic turn cannot offer another round');
     eq(offerOf(automatic.rec.patches), undefined, 'and paints no follow-up box');
 }
 

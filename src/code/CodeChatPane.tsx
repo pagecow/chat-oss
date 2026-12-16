@@ -698,7 +698,7 @@ const CodeChatPane = forwardRef<CodeChatPaneHandle, CodeChatPaneProps>(function 
                         )}
                         {showPrReviewWorkspace && turns.length > 0 && (
                             <div className="code-prreview-followup-divider">
-                                {turns.some((turn) => turn.some((message) => message.role === 'user')) ? 'Unified review & follow-up' : 'Unified review'}
+                                {turns.some((turn) => turn.some((message) => message.role === 'user')) ? 'Final review & follow-up' : 'Final review'}
                             </div>
                         )}
                         <TranscriptEarlier

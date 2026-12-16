@@ -266,10 +266,12 @@ export interface CodeChatEngine {
     ensureConversationLoaded: (id: string) => Promise<ChatMessage[]>;
     send: (content: string, images?: string[]) => Promise<void>;
     /** Start one to three independent PR reviewers under the visible parent chat, each on
-     *  its own model at its own reasoning effort. */
+     *  its own model at its own reasoning effort. The optional fourth model runs the
+     *  automatic unified/final review after every reviewer has finished. */
     startPrReview: (
         url: string,
         reviewers: readonly (string | import('./prReviewBatch').PrReviewReviewer)[],
+        synthesisModel?: string,
     ) => { ok: true } | { ok: false; error: string };
     /** Start ANOTHER round of a parallel review from the follow-up box on `offerMessageId`
      *  (offer_follow_up_review). Refused while any reviewer or the parent's own turn is
@@ -567,6 +569,10 @@ export interface ProposedTask {
 
 export interface TurnOptions {
     model?: string;
+    /** Internal: run this turn on another model WITHOUT changing the conversation's
+     *  stored model or reasoning effort. Used by PR Review's automatic final reviewer
+     *  so its model choice never replaces the user's composer/input model. */
+    transientModel?: string;
     think?: boolean;
     /**
      * Reasoning EFFORT for this one turn, overriding the conversation's stored

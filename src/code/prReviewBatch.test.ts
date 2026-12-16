@@ -139,10 +139,22 @@ ok(followUpBrief.includes('retry-race') && followUpBrief.includes('fixed, partia
 ok(followUpBrief.includes('Check the fix'), 'and still receives the user’s focus');
 
 const synthRound = { ...batch, synthesis: newPrReviewSynthesis(1) };
-eq(prReviewSynthesisReadiness(synthRound, [child('a', 'model/a', 'A report'), child('b', 'model/b', 'B report')], {}), 'ready', 'settled reports are ready to unify');
+eq(prReviewSynthesisReadiness(synthRound, [child('a', 'model/a', 'A report'), child('b', 'model/b', 'B report')], {}), 'ready', 'settled reports are ready for the final review');
 eq(prReviewSynthesisReadiness(synthRound, [child('a', 'model/a', 'A report'), child('b', 'model/b', 'B report')], { a: 'running' }), 'wait', 'a live lane blocks synthesis');
-eq(prReviewSynthesisReadiness(synthRound, [{ ...child('a', 'model/a', 'Partial'), messages: [{ id: 'a-user', role: 'user', content: 'Review', timestamp: 1 }, { id: 'a-assistant', role: 'assistant', content: '_Stopped._', timestamp: 2 }] }, child('b', 'model/b', 'B report')], {}), 'ready', 'a stopped lane does not strand the other lane’s report');
-eq(prReviewSynthesisReadiness(synthRound, [], {}), 'empty', 'missing lanes with no reports fail cleanly instead of calling a model');
+const threeWay = {
+    ...synthRound,
+    agents: [...synthRound.agents, { conversationId: 'c', model: 'model/c' }],
+};
+eq(
+    prReviewSynthesisReadiness(threeWay, [child('a', 'model/a', 'A report'), child('b', 'model/b', 'B report'), child('c', 'model/c', 'C report')], { b: 'running', c: 'running' }),
+    'wait',
+    'the first finished reviewer never starts synthesis while the second and third are still running',
+);
+eq(prReviewSynthesisReadiness(synthRound, [{ ...child('a', 'model/a', 'Partial'), messages: [{ id: 'a-user', role: 'user', content: 'Review', timestamp: 1 }, { id: 'a-assistant', role: 'assistant', content: '_Stopped._', timestamp: 2 }] }, child('b', 'model/b', 'B report')], {}), 'wait', 'a stopped lane blocks synthesis until it is continued');
+eq(prReviewSynthesisReadiness(synthRound, [child('a', 'model/a', 'A report'), { ...child('b', 'model/b', 'Partial'), messages: [{ id: 'b-user', role: 'user', content: 'Review', timestamp: 1 }, { id: 'b-assistant', role: 'assistant', content: '_Stopped._ ChatOSS reloaded this window while this sub-agent was working, so its turn was cut off before it finished.', timestamp: 2 }] }], {}), 'wait', 'an interrupted lane blocks synthesis');
+eq(prReviewSynthesisReadiness(synthRound, [child('a', 'model/a', 'A report')], {}), 'wait', 'a missing lane blocks synthesis instead of unifying a partial set');
+eq(prReviewSynthesisReadiness(synthRound, [], {}), 'wait', 'missing lanes are never treated as finished');
+eq(prReviewSynthesisReadiness(synthRound, [child('a', 'model/a', ''), child('b', 'model/b', 'B report')], {}), 'empty', 'finished lanes with no report fail cleanly instead of calling a model');
 const patched = withPrReviewRoundSynthesis(
     { ...child('parent', 'model/parent', ''), prReviewParentId: undefined, prReviewBatch: synthRound, prReviewFollowUps: [{ ...batch, startedAt: 2, synthesis: newPrReviewSynthesis(2) }] },
     1,

@@ -235,6 +235,62 @@
     color: var(--danger);
 }
 
+.code-prreview-unified-block {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    margin-top: 12px;
+    padding: 10px 12px;
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+    border-radius: 11px;
+    background: color-mix(in srgb, var(--accent) 5%, var(--surface-2));
+}
+
+.code-prreview-unified-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.code-prreview-unified-copy .code-prreview-model-number {
+    margin-right: 0;
+    color: var(--accent);
+}
+
+.code-prreview-unified-copy small {
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.code-prreview-unified-picker {
+    flex: 0 1 230px;
+    min-width: 0;
+}
+
+.code-prreview-unified-picker .model-selector,
+.code-prreview-unified-picker .model-trigger,
+.code-prreview-unified-picker .model-name-btn {
+    max-width: 100%;
+}
+
+.code-prreview-unified-picker .model-name-text {
+    max-width: none;
+}
+
+@container prreview-setup (max-width: 520px) {
+    .code-prreview-unified-block {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .code-prreview-unified-picker {
+        flex-basis: auto;
+    }
+}
+
 .code-prreview-setup-error {
     margin-top: 12px;
     padding: 8px 10px;

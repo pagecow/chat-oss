@@ -7,7 +7,8 @@ import { prReviewLaneOutcome, prReviewRounds, type PrReviewBatch } from './prRev
  *  The parent already receives the sibling final reports through its ordinary PR Review
  *  context; this prompt turns them into candidates, not trusted conclusions. */
 export const prReviewSynthesisInstructions = (round: PrReviewBatch, roundNumber: number): string => [
-    `Produce the unified review for round ${roundNumber} of ${round.label} (${round.url}).`,
+    `Produce the final review for round ${roundNumber} of ${round.label} (${round.url}).`,
+    `This is the final review, taking into account the findings of the original parallel reviewers in this round.`,
     `The round identity is ${round.startedAt}; pass it back exactly as round_started_at.`,
     '',
     'The sibling review reports in your context are CANDIDATES, not a consensus and not findings you may repeat unchecked. Do not run another broad independent review. Instead:',
@@ -16,13 +17,13 @@ export const prReviewSynthesisInstructions = (round: PrReviewBatch, roundNumber:
     '3. Independently verify every surviving candidate against the head: its exact trigger, consequence, callers/writers, consumers, existing comments, and CI where relevant. Drop anything you cannot establish. Reproduce a claim only when that is proportionate and safe.',
     '4. Sweep the immediately affected neighboring code for the same defect class, and settle any cross-file or cross-review disagreement yourself.',
     `5. Call pr_record_findings exactly once with round_started_at ${round.startedAt} and the complete canonical result. Each finding needs a stable key, status, severity, path, concise summary, concrete verification evidence, and the reviewer model names that proposed it. An empty findings array is correct when nothing survives verification.`,
-    '6. End with ONE concise unified findings report for the user. Do not narrate the models, the merge process, dropped candidates, or this instruction.',
+    '6. End with ONE concise final findings report for the user. Do not narrate the models, the merge process, dropped candidates, or this instruction.',
     '',
     'Do not stage comments, do not call pr_post_review, and do not call offer_follow_up_review. Nothing is posted by this automatic turn.',
-    'If a reviewer was stopped or interrupted, use only the evidence actually available and keep the unified report honest about any material coverage gap.',
+    'If a reviewer was stopped or interrupted, use only the evidence actually available and keep the final report honest about any material coverage gap.',
     round.priorFindings
         ? `\n${formatPrReviewPriorFindings(round.priorFindings)}\nRecord every earlier finding again with its current status and evidence, plus every new verified finding with status open. Partial and regressed findings remain actionable; fixed, answered, and not_attempted findings must not be presented as new issues.`
-        : '\nEvery finding in this first unified review has status open.',
+        : '\nEvery finding in this first final review has status open.',
 ].join('\n');
 
 /** A restarted/interrupted round's old record is history, not the next round's baseline.

@@ -166,18 +166,24 @@ on the card and never refuse: the user decides.
 
 ## The parallel review workspace
 
-PR Review mode opens with a PR URL and one to three model pickers. Starting creates one independent PR Review conversation
-per model and renders their reasoning, tools and findings side by side. Each child gets a scoped review checkout if it
-needs one. Lanes report candidates; they do not stage reviews or open follow-up boxes.
+PR Review mode opens with a PR URL and one to three reviewer model pickers, plus a separate **Final review** model
+picker beneath them. This is the final review: it runs after every parallel reviewer finishes and takes the original
+parallel review findings into account. Starting creates one independent PR Review conversation per reviewer model and
+renders their reasoning, tools and findings side by side. Each child gets a scoped review checkout if it needs one.
+Lanes report candidates; they do not stage reviews or open follow-up boxes.
 
-When the lanes settle, the visible parent automatically runs one unified review. It opens the PR at the current head,
-merges duplicate candidates, independently checks the surviving evidence, and calls `pr_record_findings` exactly once.
+When EVERY lane is finished, the visible parent automatically runs the final review on the model chosen in the fourth
+picker (remembered for the next setup, and carried into follow-up rounds). The final-review turn uses a transient
+per-turn model override, so it never replaces the parent chat's input/composer model. It opens the PR at the current
+head, merges duplicate candidates, independently checks the surviving evidence, and calls `pr_record_findings` exactly once.
+A stopped, interrupted, missing, loading or report-less lane keeps the final review waiting until that reviewer is
+completed; partial reviewer sets never trigger it automatically.
 That parent-only tool persists a canonical, head-pinned finding list on the assistant message — local app state, never a
 file in the reviewed repository and never a GitHub write. The synthesis turn cannot stage, post, or offer another round.
 A missing/incomplete record becomes an explicit retry state, never an endless background retry loop.
 
-The user sees one **Unified review** report in the ordinary thread below the columns, not another workspace. The only new
-chrome is a small status row while synthesis is running or needs a retry. Follow-up rounds carry the stable finding keys,
+The user sees one **Final review** report in the ordinary thread below the columns, not another workspace. The only new
+chrome is a small status row while the final review is running or needs a retry. Follow-up rounds carry the stable finding keys,
 last reviewed head, evidence, and resolution states into every lane and the next synthesis. A clear result (`findings: []`)
 is a real baseline too. Leaving/reloading a completed review does not run synthesis again; restarting/continuing a lane
 resets that round's synthesis so the new candidate report is reconciled.

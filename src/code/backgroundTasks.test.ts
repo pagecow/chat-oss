@@ -1172,7 +1172,7 @@ console.log('engine-started turns run on THEIR conversation\'s model (v1.35.0)')
     // 🔴 A wake / queued drain / sub-agent follow-up passes no model; `activeModel` is the chat
     // ON SCREEN. Real data: deepseek chats woken on ergo and the reverse.
     ok(
-        /const ownModel = conversationsRef\.current\.find\(\(conversation\) => conversation\.id === conversationId\)\?\.model;\s*\n\s*const model = options\?\.model \?\? ownModel \?\? chat\.modelName;/.test(hook),
+        /const ownModel = conversationsRef\.current\.find\(\(conversation\) => conversation\.id === conversationId\)\?\.model;\s*\n\s*const hasTransientModel = [^\n]+;\s*\n\s*const model = options\?\.model \?\? \(hasTransientModel \? options\?\.transientModel : undefined\) \?\? ownModel \?\? chat\.modelName;/.test(hook),
         'runTurn resolves the model as options → the conversation\'s own → the default model',
     );
     ok(!/const model = options\?\.model \?\? (ownModel \?\? )?activeModel;/.test(hook), 'no fallback reaches the on-screen chat\'s model (activeModel)');

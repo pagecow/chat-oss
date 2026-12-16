@@ -367,7 +367,7 @@ const main = async (): Promise<void> => {
             /embedded/.test(chatPane) && /embedded \? 'code-prreview-setup-slot' : 'code-chat-welcome code-prreview-setup-wrap'/.test(src('code/pane/PrReviewWorkspace.tsx')),
             'the embedded setup uses its own slot class, not the full-height blank-state welcome',
         );
-        ok(/Unified review & follow-up/.test(chatPane) && chatPane.indexOf('<PrReviewWorkspace') < chatPane.indexOf('turnWindow.visible.map'), 'the unified review and follow-up thread render below the parallel findings');
+        ok(/Final review & follow-up/.test(chatPane) && chatPane.indexOf('<PrReviewWorkspace') < chatPane.indexOf('turnWindow.visible.map'), 'the final review and follow-up thread render below the parallel findings');
         const workspace = src('code/pane/PrReviewWorkspace.tsx');
         ok(/Start PR Review/.test(workspace) && /MAX_PR_REVIEW_MODELS/.test(workspace), 'the setup exposes the Start action and shared three-model cap');
         ok(/engine\.answerConversation\(agent\.conversationId, value\)/.test(workspace), 'a reviewer approval card answers its OWN conversation, not the parent');
@@ -376,8 +376,8 @@ const main = async (): Promise<void> => {
         ok(/prReviewParentRunStatus\(conversation, activeEngine\.runStatusById\)/.test(src('code/CodeSection.tsx')), 'and so does the IDE view\'s chat list (it showed a reviewing parent as idle)');
         ok(/prReviewParentRunStatus\(c, runStatusById\)/.test(src('code/sidebarOrder.ts')), 'and the sidebar\'s running-first order');
         // v1.37.0: one automatic, retryable merge + verification pass per NEW round.
-        eq((engine.match(/synthesis: newPrReviewSynthesis\(startedAt\)/g) ?? []).length, 2, 'both initial and follow-up rounds opt into unified synthesis');
-        ok(/prReviewSynthesisInstructions\(currentRound, roundNumber\)/.test(engine) && /prReviewSynthesisRound: roundStartedAt/.test(engine), 'the parent runs the unified prompt with the exact round identity');
+        eq((engine.match(/synthesis: newPrReviewSynthesis\(startedAt\)/g) ?? []).length, 2, 'both initial and follow-up rounds opt into final review');
+        ok(/prReviewSynthesisInstructions\(currentRound, roundNumber\)/.test(engine) && /prReviewSynthesisRound: roundStartedAt/.test(engine), 'the parent runs the final-review prompt with the exact round identity');
         ok(/hiddenUserMessage: true/.test(engine) && /completedPrReviewSynthesis\(parent\.messages/.test(engine), 'the automatic turn is quiet and settles only after the rendered structured record arrives');
         ok(/status: 'pending'[\s\S]{0,100}attempts: 0/.test(src('lib/prReviewFindings.ts')), 'new rounds begin with zero attempts');
         {
@@ -387,7 +387,20 @@ const main = async (): Promise<void> => {
         }
         ok(/if \(!synthesis \|\| synthesis\.status === 'done' \|\| synthesis\.status === 'failed'\) continue;/.test(engine), 'legacy/done/failed rounds never start surprise model calls');
         ok(/prReviewFollowUpBaseline\(parent\)/.test(engine), 'a follow-up snapshots the newest non-stale canonical baseline');
-        ok(/retryPrReviewSynthesis/.test(workspace) && /Unifying and independently verifying findings/.test(workspace), 'the workspace exposes only the small unify/retry status row');
+        ok(/retryPrReviewSynthesis/.test(workspace) && /Final review is verifying the parallel findings/.test(workspace), 'the workspace exposes only the small final-review/retry status row');
+        // v1.38.1: a fourth, setup-selected final-review model.
+        ok(
+            /<ReviewerRows[\s\S]{0,900}code-prreview-unified-block[\s\S]{0,500}<ReviewModelSelector/.test(workspace),
+            'the setup places a separate final-review model picker beneath the 1–3 reviewer cards',
+        );
+        ok(/This is the final review[\s\S]{0,180}takes the original parallel review findings into account/.test(workspace), 'the picker describes the final review as accounting for the original parallel findings');
+        ok(/engine\.startPrReview\(url, lineup, synthesisModel\)/.test(workspace), 'the chosen final-review model is passed to the engine');
+        ok(/rememberPrReviewUnifiedModel\(synthesisModel\)/.test(workspace), 'the final-review choice is remembered for the next setup');
+        ok(/synthesisModel,[\s\S]{0,80}synthesis: newPrReviewSynthesis\(startedAt\)/.test(engine), 'the initial round stores its final-review model');
+        ok(/latest\.synthesisModel \? \{ synthesisModel: latest\.synthesisModel \}/.test(engine), 'follow-up rounds inherit the latest final-review model');
+        ok(/transientModel: currentRound\.synthesisModel/.test(engine), 'the final-review turn runs on the round’s selected model');
+        ok(/hasTransientModel \? \{\} : \{ model \}/.test(engine), '🔴 the final reviewer never replaces the user’s composer/input model');
+        ok(/Final review waits for all reviewers to finish/.test(workspace), 'the workspace says when synthesis is waiting for incomplete reviewers');
         // v1.35.0 engine fixes for parallel lanes.
         ok(/conversationsRef\.current = conversationsRef\.current\.map\(\(conversation\) =>\s*conversation\.id === parentId \? withBatch\(conversation\) : conversation,/.test(engine), 'startPrReview seeds the ref with the batch in the same tick (a double click started six lanes)');
         ok(/&& !blocksProjectWrites\(mode\)\s*\n\s*&& !\(options as \{ __conflictResolved\?: boolean \}\)\?\.__conflictResolved/.test(engine), 'the worktree-conflict deferral (ONE pending slot) is skipped for turns that cannot write — three lanes overwrote each other\'s continuation');

@@ -25,7 +25,7 @@ export function handleOfferFollowUpReview(ctx: TurnToolContext, now: number = Da
     }
     const currentAssistant = [...(self?.messages ?? [])].reverse().find((message) => message.role === 'assistant');
     if (currentAssistant?.prReviewSynthesisRound !== undefined) {
-        ctx.toolResult(`Error: ${OFFER_FOLLOW_UP_REVIEW_NAME} is disabled during the automatic unified review. Finish the unified findings report; the user can request another round afterwards.`);
+        ctx.toolResult(`Error: ${OFFER_FOLLOW_UP_REVIEW_NAME} is disabled during the automatic final review. Finish the final findings report; the user can request another round afterwards.`);
         return 'next';
     }
     const focus = normalizePrReviewFocus(ctx.args.focus);

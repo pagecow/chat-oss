@@ -55,7 +55,7 @@ eq(record.findings[0].reviewers, ['model/a', 'model/b'], 'a snapshot cannot muta
 const context = formatPrReviewPriorFindings(snapshot);
 ok(context.includes(record.headSha), 'the baseline names its reviewed head');
 ok(context.includes('stale-auth-retry') && context.includes('src/auth.ts:42'), 'the baseline carries the stable key and location');
-ok(context.includes('Evidence at the last unified review:'), 'the prior evidence survives report truncation');
+ok(context.includes('Evidence at the last final review:'), 'the prior evidence survives report truncation');
 ok(context.includes('fixed, partial, regressed, answered, or not_attempted'), 'the follow-up vocabulary is explicit');
 eq(formatPrReviewPriorFindings(undefined), '', 'no baseline adds no prompt bulk');
 const clearBaseline = formatPrReviewPriorFindings({ headSha: record.headSha, findings: [] });

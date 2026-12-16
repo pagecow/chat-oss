@@ -218,14 +218,16 @@ const installModels = async (context) => {
             const latestUserIndex = messages.findLastIndex((message) => message.role === 'user');
             const currentTurn = latestUserIndex >= 0 ? messages.slice(latestUserIndex + 1) : messages;
             const currentInstruction = String(latestUserIndex >= 0 ? messages[latestUserIndex].content ?? '' : '');
-            const synthesisRound = /Produce the unified review[\s\S]*?round identity is (\d+)/.exec(currentInstruction)?.[1];
+            const synthesisRound = /Produce the final review[\s\S]*?round identity is (\d+)/.exec(currentInstruction)?.[1];
             // Tool calls from an earlier unified turn are history, not work this retry did.
             // Looking at the whole parent transcript made Run again skip pr_open and its record.
             const toolNames = new Set(currentTurn.filter((message) => message.role === 'tool').map((message) => message.tool_name));
             const toolResults = currentTurn.filter((message) => message.role === 'tool').map((message) => ({ name: message.tool_name, content: String(message.content ?? '').slice(0, 800) }));
-            posted.push({ model: request.model, at: Date.now(), synthesisRound, tools: [...toolNames], toolResults });
+            const record = { model: request.model, at: Date.now(), completedAt: 0, synthesisRound, tools: [...toolNames], toolResults };
+            posted.push(record);
             const model = request.model in MODELS ? request.model : 'fake-a:latest';
             await new Promise((done) => setTimeout(done, MODELS[model]));
+            record.completedAt = Date.now();
             let text = finding(model);
             const done = { model, message: { role: 'assistant', content: '' }, done: true, done_reason: 'stop', eval_count: 20, prompt_eval_count: 100 };
             // --endconv: reviewer 2 reports, then calls the safety tool end_conversation — as a confused model (or an
@@ -251,7 +253,7 @@ const installModels = async (context) => {
                     }],
                 } } }];
             } else if (synthesisRound) {
-                text = '## o/r#1\n**Verdict: comment**\n\n### Blocking\n_None._\n\n### Non-blocking\n- `src/app.ts:2` UNIFIED-FINDING — the duplicate candidates were merged and independently verified.\n\n### ❓ Questions for the author\n_None._';
+                text = '## o/r#1\n**Verdict: comment**\n\n### Blocking\n_None._\n\n### Non-blocking\n- `src/app.ts:2` FINAL-FINDING — the duplicate candidates were merged and independently verified.\n\n### ❓ Questions for the author\n_None._';
             }
             const ndjson = JSON.stringify({ model, message: { role: 'assistant', content: text, ...(toolCalls ? { tool_calls: toolCalls } : {}) }, done: false }) + '\n' + JSON.stringify(done) + '\n';
             return route.fulfill({ status: 200, contentType: 'application/x-ndjson', headers: cors, body: ndjson }).catch(() => {});
@@ -325,7 +327,7 @@ const unifiedState = () => {
     const messages = meta ? backend.stored('code_chats', meta.id).messages : [];
     return {
         status: meta?.prReviewBatch?.synthesis?.status,
-        count: messages.filter((message) => message.prReviewFindings && message.prReviewSynthesisRound !== undefined && String(message.content).includes('UNIFIED-FINDING')).length,
+        count: messages.filter((message) => message.prReviewFindings && message.prReviewSynthesisRound !== undefined && String(message.content).includes('FINAL-FINDING')).length,
     };
 };
 const waitUnified = async (label, minCount = 1, timeout = 20_000) => {
@@ -339,7 +341,7 @@ const waitUnified = async (label, minCount = 1, timeout = 20_000) => {
         }
         await page.waitForTimeout(150);
     }
-    console.log(`  (${label}) unified review #${minCount} did not finish: ${JSON.stringify(state)} ${(await page.locator('body').innerText()).slice(-1600).replace(/\n+/g, ' | ')}`);
+    console.log(`  (${label}) final review #${minCount} did not finish: ${JSON.stringify(state)} ${(await page.locator('body').innerText()).slice(-1600).replace(/\n+/g, ' | ')}`);
 };
 const openChatByTitle = async (title) => {
     await page.locator('.conversation-title', { hasText: title }).first().click();
@@ -366,6 +368,14 @@ try {
     }
     const firstRow = page.locator('.code-prreview-model-row').nth(0);
     check((await firstRow.innerText()).toLowerCase().includes('fake-a'), 'reviewer 1 defaults to the chat model (fake-a)');
+    check(await page.locator('.code-prreview-unified-block').isVisible(), 'the setup shows a separate fourth Final review picker under the reviewers');
+    await page.locator('.code-prreview-unified-block .model-selector').getByRole('button').first().click();
+    {
+        const picker = page.getByRole('dialog', { name: 'Model picker' });
+        await picker.locator('.model-row', { hasText: 'fake-c' }).first().click();
+        await page.waitForTimeout(150);
+    }
+    check((await page.locator('.code-prreview-unified-block').innerText()).toLowerCase().includes('fake-c'), 'the final review can be assigned its own model');
 
     // 🔴 v1.34.1: the LOWEST reviewer's model picker opened inside the chat thread (a scroll
     // container) and was cut off where the composer begins. It must be fully on screen and on top.
@@ -438,12 +448,22 @@ try {
         if (SHOTS) await page.screenshot({ path: join(SHOTS, 'prr-1b-after-endconv.png') });
     }
     await waitUnified('first run');
-    check((await page.getByText(/UNIFIED-FINDING/).count()) > 0, 'the parent publishes ONE unified findings report below the lanes');
-    check((await page.locator('.msg-wake-tag', { hasText: 'Unified review' }).count()) > 0, 'and labels it without adding a separate results workspace');
+    const firstSynthesis = posted.find((request) => request.synthesisRound);
+    const firstReviewers = posted.filter((request) => !request.synthesisRound && request.at < (firstSynthesis?.at ?? Infinity));
+    check(
+        firstReviewers.length === 3 && firstReviewers.every((request) => request.completedAt <= (firstSynthesis?.at ?? 0)),
+        'the final review waits until ALL THREE reviewer responses have completed',
+        JSON.stringify({ synthesisAt: firstSynthesis?.at, reviewers: firstReviewers.map((request) => ({ model: request.model, at: request.at, completedAt: request.completedAt })) }),
+    );
+    check(firstSynthesis?.model === 'fake-c:latest', 'the final review runs on the fourth model selected in setup');
+    check((await page.getByText(/FINAL-FINDING/).count()) > 0, 'the parent publishes ONE final review report below the lanes');
+    check((await page.locator('.msg-wake-tag', { hasText: 'Final review' }).count()) > 0, 'and labels it without adding a separate results workspace');
     const unifiedParent = backend.all('code_chats').find((meta) => meta.prReviewBatch?.label === 'o/r#1');
     const unifiedStored = unifiedParent ? backend.stored('code_chats', unifiedParent.id) : null;
     const unifiedMessage = unifiedStored?.messages.find((message) => message.prReviewFindings);
-    check(unifiedParent?.prReviewBatch?.synthesis?.status === 'done', 'the unified round is saved as done', JSON.stringify({ synthesis: unifiedParent?.prReviewBatch?.synthesis, requests: posted.filter((request) => request.synthesisRound), messages: unifiedStored?.messages.map((message) => ({ role: message.role, synthesis: message.prReviewSynthesisRound, findings: message.prReviewFindings, content: String(message.content).slice(0, 160) })) }));
+    check(unifiedParent?.prReviewBatch?.synthesisModel === 'fake-c:latest', 'the chosen fourth review model is stored on the round');
+    check(unifiedParent?.model !== 'fake-c:latest', '🔴 the final reviewer does not replace the parent chat’s input model');
+    check(unifiedParent?.prReviewBatch?.synthesis?.status === 'done', 'the final review round is saved as done', JSON.stringify({ synthesis: unifiedParent?.prReviewBatch?.synthesis, requests: posted.filter((request) => request.synthesisRound), messages: unifiedStored?.messages.map((message) => ({ role: message.role, synthesis: message.prReviewSynthesisRound, findings: message.prReviewFindings, content: String(message.content).slice(0, 160) })) }));
     check(unifiedMessage?.prReviewFindings?.headSha === GH_HEAD, 'the canonical findings are pinned to the head opened by the parent');
     check(unifiedMessage?.prReviewFindings?.findings?.[0]?.reviewers?.length === 3, 'the merged finding keeps all three supporting reviewers');
     const requestsAfterRun = posted.length;
@@ -479,7 +499,7 @@ try {
     if (SHOTS) await page.screenshot({ path: join(SHOTS, 'prr-3-reloaded.png') });
     check(reloaded.length === 3 && ownFindings(reloaded), 'after a reload, every reviewer still shows its own findings', JSON.stringify(reloaded.map((c) => ({ s: c.status, t: c.text.slice(0, 60) }))));
     check(reloaded.every((c) => /Finished/.test(c.status)), 'and every reviewer is Finished after the reload', JSON.stringify(reloaded.map((c) => c.status)));
-    check((await page.getByText(/UNIFIED-FINDING/).count()) > 0, 'the unified report also survives the reload');
+    check((await page.getByText(/FINAL-FINDING/).count()) > 0, 'the final review report also survives the reload');
     check(posted.length === requestsBeforeReload, 'a completed review does not re-synthesize on reload', JSON.stringify(posted.slice(requestsBeforeReload).map((request) => request.model)));
 
     // 4. A review an OLDER version already damaged: reviewer 2's conversation is gone from disk
@@ -504,8 +524,8 @@ try {
     check(recovered.length === 3 && ownFindings(recovered), 'Run again gives that lane fresh findings from the SAME model', JSON.stringify(recovered.map((c) => ({ s: c.status, t: c.text.slice(0, 50) }))));
     await waitUnified('run again', unifiedBeforeRunAgain + 1);
     const restartRequests = posted.slice(beforeRunAgain);
-    check(restartRequests.some((request) => request.model === 'fake-b:latest') && restartRequests.every((request) => request.model === 'fake-b:latest' || request.model === 'fake-a:latest'), 'only the replaced lane and the unified parent ran', JSON.stringify(restartRequests.map((r) => r.model)));
-    check(restartRequests.filter((request) => request.model === 'fake-a:latest').length === 3, 'the replacement triggers exactly one three-call unified pass', JSON.stringify(restartRequests.map((r) => r.model)));
+    check(restartRequests.some((request) => request.model === 'fake-b:latest') && restartRequests.every((request) => request.model === 'fake-b:latest' || request.model === 'fake-c:latest'), 'only the replaced lane and the final reviewer ran', JSON.stringify(restartRequests.map((r) => r.model)));
+    check(restartRequests.filter((request) => request.model === 'fake-c:latest').length === 3, 'the replacement triggers exactly one three-call final-review pass', JSON.stringify(restartRequests.map((r) => r.model)));
     await page.waitForTimeout(800);
     const repairedParent = backend.all('code_chats').find((meta) => meta.prReviewBatch?.label === 'o/r#1');
     const newId = repairedParent?.prReviewBatch?.agents?.[1]?.conversationId;

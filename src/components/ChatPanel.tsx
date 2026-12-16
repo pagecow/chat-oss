@@ -117,7 +117,7 @@ export interface ChatMessage {
     // relaunch (stripRunState must leave it alone). The round it starts is recorded on
     // the conversation (prReviewFollowUps[].offerMessageId), never written back here.
     prReviewOffer?: import('../code/prReviewBatch').PrReviewOffer;
-    // A parent-only unified review turn: the round it reconciles, and the canonical
+    // A parent-only final-review turn: the round it reconciles, and the canonical
     // findings it independently verified. Both are durable app data, not run state.
     prReviewSynthesisRound?: number;
     prReviewFindings?: import('../lib/prReviewFindings').PrReviewFindingRecord;
