@@ -240,6 +240,31 @@ export const prReviewRoundOf = (
 ): PrReviewBatch | undefined =>
     prReviewRounds(conversation).find((round) => round.agents.some((agent) => agent.conversationId === laneId));
 
+/** Why the follow-up box cannot start right now — null when it can.
+ *
+ *  🔴 ORDER IS LOAD-BEARING: the automatic final review runs as a turn ON the parent
+ *  conversation, so the parent's own run status is 'running' for the final review's WHOLE
+ *  duration. Checking the parent first made an open follow-up box say "Waiting for the
+ *  reply to finish…" for minutes after the user's chat reply had already ended, and made
+ *  the final-review branch unreachable while it ran. Check the round's synthesis state
+ *  first; the parent's own run only when no final review is running. An 'awaiting' parent
+ *  is paused on the user (a question / approval card) — not a reply in progress. */
+export const prReviewFollowUpBlocked = (
+    conversation: (RoundsOwner & Pick<CodeConversation, 'id'>) | null | undefined,
+    statuses: Record<string, 'running' | 'awaiting' | undefined>,
+): string | null => {
+    const synthesis = latestPrReviewRound(conversation)?.synthesis?.status;
+    if (synthesis === 'running') return 'Wait for the final review to finish, or retry it if it was interrupted.';
+    if (prReviewLaneIds(conversation).some((id) => Boolean(statuses[id]))) {
+        return 'A reviewer is still working or waiting for you. Start this once it’s done, or stop it.';
+    }
+    const parentStatus = conversation ? statuses[conversation.id] : undefined;
+    if (parentStatus === 'awaiting') return 'The agent is waiting for your answer — answer it, then start this.';
+    if (parentStatus) return 'Waiting for the reply to finish…';
+    if (synthesis === 'pending') return 'Wait for the final review to finish, or retry it if it was interrupted.';
+    return null;
+};
+
 /** The chat the follow-up tool belongs to: the parent of a parallel review, never a lane. */
 export const ownsPrReview = (
     conversation: (RoundsOwner & Pick<CodeConversation, 'prReviewParentId'>) | null | undefined,

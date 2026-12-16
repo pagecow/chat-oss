@@ -20,8 +20,9 @@ import {
     MAX_PR_REVIEW_MODELS,
     PR_REVIEW_LAST_LINEUP_KEY,
     canContinuePrReviewAgent,
-    latestPrReviewRound,
     prReviewAgentStatus,
+    prReviewFollowUpBlocked,
+    prReviewOfferState,
     prReviewSynthesisFromDefaults,
     readLastPrReviewLineup,
     readLastPrReviewUnifiedEffort,
@@ -29,8 +30,6 @@ import {
     rememberPrReviewUnifiedEffort,
     rememberPrReviewUnifiedModel,
     reviewersFromDefaults,
-    prReviewLaneIds,
-    prReviewOfferState,
     type PrReviewAgent,
     type PrReviewAgentStatus,
     type PrReviewBatch,
@@ -763,14 +762,9 @@ const PrReviewFollowUpBox: React.FC<FollowUpBoxProps> = ({ parent, messageId, of
         reviewers.map((reviewer) => reviewer.model),
     );
     // The engine refuses a start while anything is live; say why up front instead.
-    const live = (id: string) => Boolean(engine.runStatusById[id]);
-    const blocked = live(parent.id)
-        ? 'Waiting for the reply to finish…'
-        : prReviewLaneIds(parent).some(live)
-          ? 'A reviewer is still working or waiting for you. Start this once it’s done, or stop it.'
-          : latestPrReviewRound(parent)?.synthesis?.status === 'pending' || latestPrReviewRound(parent)?.synthesis?.status === 'running'
-            ? 'Wait for the final review to finish, or retry it if it was interrupted.'
-            : null;
+    // 🔴 The ladder lives in prReviewFollowUpBlocked — the final review runs ON this parent,
+    // so a parent-first check said "Waiting for the reply to finish…" for the whole final review.
+    const blocked = prReviewFollowUpBlocked(parent, engine.runStatusById);
     const start = () => {
         const result = engine.startPrReviewFollowUp(parent.id, messageId, effort.resolve(reviewers), focus);
         setError(result.ok ? null : result.error);

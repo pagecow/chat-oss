@@ -344,6 +344,19 @@ const main = async (): Promise<void> => {
             '🔴 …and seeds the ref in the same tick (a double click must find the round)',
         );
         ok(/prReviewLaneIds\(parent\)\.some\(live\)/.test(engine) && /if \(live\(parentId\)\)/.test(engine), 'a round never starts while any lane or the parent turn is live');
+        ok(
+            /if \(runStatusByIdRef\.current\[parentId\] === 'awaiting'\)[\s\S]{0,160}waiting for your answer/.test(engine),
+            'the engine’s refusal names an awaiting parent as waiting for the user’s answer, not for a reply to finish',
+        );
+        ok(
+            /export const prReviewFollowUpBlocked = /.test(src('code/prReviewBatch.ts')) &&
+                /const blocked = prReviewFollowUpBlocked\(parent, engine\.runStatusById\)/.test(src('code/pane/PrReviewWorkspace.tsx')),
+            'the follow-up box’s blocked note is the shared ladder (synthesis state before the parent run)',
+        );
+        ok(
+            !/live\(parent\.id\)[\s\S]{0,40}\?[\s\S]{0,40}Waiting for the reply to finish/.test(src('code/pane/PrReviewWorkspace.tsx')),
+            '🔴 the box no longer checks the parent’s run status first — the final review runs ON the parent, so it said "Waiting for the reply to finish…" for the whole final review after the reply had ended',
+        );
         ok(/state\.state === 'started'/.test(engine) && /state\.state === 'superseded'/.test(engine), 'a used or out-of-date box is refused by the engine, not just greyed out');
         ok(/toolName === OFFER_FOLLOW_UP_REVIEW_NAME\) \{[\s\S]{0,160}handleOfferFollowUpReview\(callContext\)/.test(engine), 'the follow-up tool has a dispatch branch');
         eq((engine.match(/prReviewParent: ownsPrReview\(/g) ?? []).length, 3, 'all three tool assemblies (request, budget check, gauge) price the same tool list');

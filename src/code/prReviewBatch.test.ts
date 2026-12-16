@@ -17,6 +17,7 @@ import {
     prReviewLaneIds,
     prReviewLaneInstructions,
     prReviewBatchRunStatus,
+    prReviewFollowUpBlocked,
     prReviewOfferState,
     prReviewParentRunStatus,
     prReviewRoundOf,
@@ -361,6 +362,74 @@ eq(
         if (previous === undefined) delete (globalThis as unknown as { localStorage?: unknown }).localStorage;
         else (globalThis as unknown as { localStorage: unknown }).localStorage = previous;
     }
+}
+
+// ── the follow-up box's blocked note: the final review runs ON the parent (v1.39.1 bug fix) ──
+{
+    const lane = (id: string) => ({ conversationId: id, model: 'm' });
+    const roundOf = (startedAt: number, status: string, agents = [lane('lane-1')]) => ({
+        url: 'https://github.com/o/r/pull/1',
+        label: 'o/r#1',
+        agents,
+        startedAt,
+        synthesis: { status, attempts: status === 'pending' ? 0 : 1, updatedAt: startedAt },
+    });
+    const parentOf = (rounds: ReturnType<typeof roundOf>[]) =>
+        ({ id: 'parent-1', prReviewBatch: rounds[0], prReviewFollowUps: rounds.slice(1) }) as never;
+    const FINAL = 'Wait for the final review to finish, or retry it if it was interrupted.';
+    const REPLY = 'Waiting for the reply to finish…';
+    // 🔴 The reported bug: the automatic final review runs as a turn on the PARENT, so the
+    // parent's run status is 'running' for its whole duration. The old parent-first ladder
+    // said REPLY for the whole final review — long after the user's reply had ended.
+    eq(
+        prReviewFollowUpBlocked(parentOf([roundOf(1, 'running')]), { 'parent-1': 'running' }),
+        FINAL,
+        'a running final review says to wait for the final review — never for a reply that already ended',
+    );
+    eq(
+        prReviewFollowUpBlocked(parentOf([roundOf(1, 'running')]), {}),
+        FINAL,
+        'the running final review is reported even before the parent run status lands',
+    );
+    eq(
+        prReviewFollowUpBlocked(parentOf([roundOf(1, 'pending')]), { 'parent-1': 'running' }),
+        REPLY,
+        'a chat reply still streaming while the final review is pending says to wait for the reply',
+    );
+    eq(
+        prReviewFollowUpBlocked(parentOf([roundOf(1, 'pending')]), {}),
+        FINAL,
+        'an idle parent with the final review pending says to wait for the final review',
+    );
+    eq(
+        prReviewFollowUpBlocked(parentOf([roundOf(1, 'done')]), { 'lane-1': 'running' }),
+        'A reviewer is still working or waiting for you. Start this once it’s done, or stop it.',
+        'a live lane keeps the box blocked with the reviewer message',
+    );
+    eq(
+        prReviewFollowUpBlocked(parentOf([roundOf(1, 'done')]), { 'parent-1': 'running' }),
+        REPLY,
+        'a live parent chat turn says to wait for the reply',
+    );
+    const awaitingMsg = prReviewFollowUpBlocked(parentOf([roundOf(1, 'done')]), { 'parent-1': 'awaiting' });
+    eq(
+        awaitingMsg,
+        'The agent is waiting for your answer — answer it, then start this.',
+        'an awaiting parent says the agent waits for the user’s answer',
+    );
+    ok(!/reply to finish/i.test(awaitingMsg ?? ''), 'a paused question / approval card is never described as a reply in progress');
+    eq(prReviewFollowUpBlocked(parentOf([roundOf(1, 'done')]), {}), null, 'a settled review leaves the box startable');
+    eq(
+        prReviewFollowUpBlocked(parentOf([roundOf(1, 'failed')]), {}),
+        null,
+        'a failed final review leaves the box startable (the workspace offers Retry there)',
+    );
+    eq(
+        prReviewFollowUpBlocked(parentOf([roundOf(1, 'done'), roundOf(2, 'running', [lane('lane-2')])]), { 'parent-1': 'running' }),
+        FINAL,
+        'a follow-up round’s running final review says to wait for the final review',
+    );
+    eq(prReviewFollowUpBlocked(null, {}), null, 'no conversation → no block');
 }
 
 console.log(`prReviewBatch: ${n} assertions passed.`);

@@ -7095,6 +7095,11 @@ export function useChat({
                 wakeInFlightRef.current.has(id) ||
                 drainInFlightRef.current.has(id) ||
                 Boolean(runStatusByIdRef.current[id]);
+            // 🔴 Not "the reply": an awaiting parent is paused ON THE USER (a question /
+            // approval card) — its reply is over. Say so instead of blaming a live reply.
+            if (runStatusByIdRef.current[parentId] === 'awaiting') {
+                return { ok: false, error: 'The agent is waiting for your answer — answer it, then start this.' };
+            }
             if (live(parentId)) return { ok: false, error: 'Wait for the reply above to finish.' };
             if (prReviewLaneIds(parent).some(live)) {
                 return {

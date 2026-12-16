@@ -566,6 +566,14 @@ try {
     await boxes.first().waitFor({ timeout: 15_000 });
     await page.getByText('OFFER-ACK-1').first().waitFor({ timeout: 15_000 });
     await page.waitForTimeout(400);
+    // 🔴 v1.39.1: once the agent's reply has ended the box must be startable — it may not
+    // keep saying "Waiting for the reply to finish…" (the final review runs ON the parent
+    // conversation, and the box's parent-first ladder blamed a reply for the whole review).
+    check(
+        !(await boxes.first().locator('.code-prreview-setup-note').innerText()).includes('Waiting for the reply'),
+        'once the agent’s reply has finished the box no longer says it is waiting for the reply',
+    );
+    check(await boxes.first().getByRole('button', { name: 'Start follow-up review' }).isEnabled(), 'and its Start button is enabled');
     check(
         (await page.locator('.conversation-title', { hasText: 'Review o/r#1' }).count()) === 1 && (await page.locator('.conversation-title', { hasText: 'Please run a follow-up' }).count()) === 0,
         'asking under the review keeps its name in the sidebar ("Review o/r#1", not the question)',
