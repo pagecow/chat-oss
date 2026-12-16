@@ -1,0 +1,2486 @@
+/* ============================================================ Code: IDE view
+   The editor-first layout for the Code app, selected with the Agent | IDE
+   toggle in the title bar (see src/code/ideModel.ts for the model).
+
+       [ sidebar: projects (compact) + Explorer ] [ editor: file tabs + Monaco ] [ chat ]
+       [ terminal (⌘J, docked below, full width)                              ]
+
+   Everything here is scoped under .code-shell--ide so the Agent view's grid
+   (sidebar | chat | drawer | balance) is untouched. Light mode is the default;
+   colors come from the app's CSS variables. */
+
+/* With the chat hidden the editor column runs to the window edge, directly under
+   the FLOATING corner cluster (New task + the four view icons, ~180px wide). The
+   strip's own right-end buttons would end up underneath them — reserve that band
+   so nothing overlaps. `--code-corner-w` is one number both rules share. */
+.code-shell--ide-chat-hidden {
+    /* New task + Terminal + Changes + Kanban = 4 controls (~155px incl. gaps and
+       the cluster's 10px inset). The Files icon is not rendered in IDE view. */
+    /* Cluster width + the chat toggle (it moved next to the corner icons): the
+       strip's Follow/Plan end must stay left of the right-hand buttons even when
+       the chat column is collapsed. Measured, not guessed — the harness fails if
+       this stops clearing the live cluster. */
+    --code-corner-w: 205px;
+}
+.code-shell--ide-chat-hidden .code-ide-strip-actions {
+    padding-right: var(--code-corner-w);
+}
+
+/* ── The grid ─────────────────────────────────────────────────────────────────
+   Three tracks in row 1; row 2 exists only while the terminal is open (the
+   section is display:none otherwise, so no spurious row is created). The
+   editor column is the flexible track; the chat keeps the user's width. */
+.code-shell--ide {
+    grid-template-columns:
+        var(--code-sidebar-w)
+        minmax(360px, 1fr)
+        var(--code-ide-chat-w);
+    grid-template-rows: minmax(0, 1fr);
+}
+.code-shell--ide-terminal-open {
+    grid-template-rows: minmax(0, 1fr) var(--code-ide-term-h, 260px);
+}
+.code-shell--ide-chat-hidden {
+    grid-template-columns: var(--code-sidebar-w) minmax(360px, 1fr) 0px;
+}
+.code-shell--ide-sidebar-collapsed,
+.code-shell--ide-sidebar-overlay {
+    grid-template-columns: 0px minmax(360px, 1fr) var(--code-ide-chat-w);
+}
+/* Below 1060px an OPEN Explorer overlays the editor instead of becoming a
+   clipped 0–100px strip. The title-bar toggle dismisses it; selecting files and
+   using Quick Open remain available while it is open. */
+.code-shell--ide.code-shell--ide-sidebar-overlay .code-sidebar {
+    position: absolute;
+    z-index: 35;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(var(--code-ide-sidebar-w, 300px), calc(100% - 80px));
+    border-right: 0;
+    box-shadow: 18px 0 42px rgba(0, 0, 0, 0.22);
+}
+/* 🔴 The title-bar controls and editor tabs occupy DIFFERENT rows. Padding the
+   tab strip rightwards was fragile: closing the sidebar put the tabs at x=0 and
+   any change to the control cluster could overlap them again. IdeEditor renders
+   a real 36px drag band above the tabs in both expanded and collapsed layouts. */
+/* Both at once: the two classes above have equal specificity, so without this
+   combined rule collapsing the sidebar while the chat is hidden would restore
+   the chat column (whichever single-track rule came last would win). */
+.code-shell--ide-sidebar-collapsed.code-shell--ide-chat-hidden {
+    grid-template-columns: 0px minmax(360px, 1fr) 0px;
+}
+.code-shell--ide-chat-resizing,
+.code-shell--ide-term-resizing,
+.code-shell--ide-sidebar-resizing {
+    transition: none;
+}
+
+/* One continuous divider separates the floating title-bar controls from every
+   IDE content column. The editor, chat and Explorer all begin below this band. */
+.code-shell--ide::before {
+    content: "";
+    position: absolute;
+    z-index: 19;
+    top: 35px;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: var(--border);
+    pointer-events: none;
+}
+.code-shell--ide .window-controls {
+    /* Centre every control on the shared 36px header's axis. Before this, the
+       30px left buttons and 24px toggle/project selector centred on y=20 while the
+       26px right-hand icons centred on y=18, so the two halves visibly disagreed.
+       Sizing each cluster to the whole band lets its own align-items:center do the
+       work, instead of giving each child a different top offset. */
+    top: 0;
+    height: 36px;
+    right: 205px;
+    min-width: 0;
+}
+.code-shell--ide .code-window-controls-right {
+    top: 0;
+    height: 36px;
+}
+
+/* The chat wrapper moves to the right track and gets a left separator; its inner
+   .code-chat-pane is pinned to column 2 by the Agent view's rules, so re-pin it. */
+.code-shell--ide .code-chat-pane-wrapper {
+    position: relative;
+    grid-column: 3;
+    grid-row: 1;
+    border-left: 0;
+}
+/* Both vertical separators belong to the CONTENT, not the shared title band. */
+.code-shell--ide .code-chat-pane-wrapper::before {
+    content: "";
+    position: absolute;
+    z-index: 20;
+    top: 36px;
+    bottom: 0;
+    left: 0;
+    width: 1px;
+    background: var(--border);
+    pointer-events: none;
+}
+.code-shell--ide .code-chat-pane {
+    grid-column: auto;
+    border-left: none;
+    border-right: none;
+}
+.code-shell--ide-chat-hidden .code-chat-pane-wrapper {
+    display: none;
+}
+
+/* ── The chat column's top inset ──────────────────────────────────────────────
+   In IDE view the chat sits at the window's top edge, in the same band as the
+   FLOATING corner cluster (New task / Terminal / Changes / Kanban, y 5–31) and
+   the traffic lights. Without an inset the conversation list's search row lands
+   directly underneath those icons (measured: cluster x 1144–1270, y 5–31 on top
+   of the search box at y 6–32) and the transcript's first line is clipped. */
+.code-chat-pane-wrapper--ide {
+    padding-top: 36px;
+}
+/* The 36px wrapper inset already clears the floating corner cluster. Agent view
+   reserves that cluster INSIDE its title bar; inheriting the same right padding
+   here pushed Copy chat into the middle of the IDE's narrow right column. */
+.code-shell--ide .code-chat-titlebar {
+    padding-right: 12px;
+}
+.code-shell--ide .code-copy-chat {
+    margin-left: auto;
+    flex: 0 0 auto;
+}
+/* The IDE transcript is a narrow working pane, not a chat-first reading view.
+   Previous prompts must scroll normally: a sticky user card consumes the little
+   vertical room left by Conversations and the composer, and makes old messages
+   appear to float over the reply. Keep the Agent view's sticky prompt there. */
+.code-shell--ide .code-chat-messages .turn .msg.user {
+    position: static;
+    z-index: auto;
+}
+/* ── The chat column's conversation list (IdeChatList) ───────────────────────
+   The IDE sidebar is the Explorer, so the right column carries the open
+   project's conversations: a search row, then a FIVE-ROW window that scrolls
+   for the rest (--code-ide-chat-rows comes from IDE_CHAT_LIST_ROWS). The rows
+   reuse the shared ConversationStatusDot, so "3 bouncing dots" and the amber
+   "waiting for your reply" dot mean exactly what they mean in the sidebar. */
+.code-ide-chats {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    /* No horizontal inset here: the Conversations header's bottom border must
+       meet the chat column's left divider. Inset the header CONTENT and the
+       expanded browser separately instead. */
+    padding: 0;
+    background: var(--bg);
+}
+.code-ide-chats.is-collapsed {
+    gap: 0;
+}
+.code-ide-chats-head {
+    flex: 0 0 38px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    height: 38px;
+    padding: 0 8px;
+    border-bottom: 1px solid var(--border);
+}
+#code-ide-conversation-browser {
+    border-bottom: 1px solid var(--border);
+    padding: 0 8px 6px;
+}
+.code-ide-chats-toggle {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 650;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    cursor: pointer;
+}
+.code-ide-chats-toggle:hover {
+    color: var(--text-2);
+    background: var(--surface-2, rgba(0, 0, 0, .05));
+}
+.code-ide-chats-toggle svg {
+    transition: transform 120ms ease;
+}
+.code-ide-chats-toggle svg.is-open {
+    transform: rotate(90deg);
+}
+.code-ide-chats-count {
+    min-width: 16px;
+    padding: 1px 4px;
+    border-radius: 8px;
+    background: var(--surface-2, rgba(0, 0, 0, .05));
+    text-align: center;
+    font-size: 9px;
+    letter-spacing: 0;
+}
+.code-ide-chats-active {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--text-2);
+    font-size: 11.5px;
+}
+.code-ide-chats-active > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.code-ide-chats-new {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+}
+.code-ide-chats-new:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+.code-ide-chats-new:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+#code-ide-conversation-browser {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 0;
+}
+.code-ide-chats-search {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    color: var(--muted);
+    background: var(--surface-1, transparent);
+}
+.code-ide-chats-search:focus-within {
+    border-color: var(--accent, var(--border));
+}
+.code-ide-chats-search input {
+    flex: 1 1 auto;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--text);
+    font-size: 11.5px;
+}
+.code-ide-chats-search input::placeholder {
+    color: var(--muted);
+}
+.code-ide-chats-keyhint {
+    flex: 0 0 auto;
+    color: var(--muted);
+    font-size: 9px;
+    letter-spacing: .02em;
+    opacity: .75;
+}
+@media (max-width: 950px) {
+    .code-ide-chats-keyhint { display: none; }
+}
+/* A five-row window; the rest scrolls. Each row is exactly 24px + the 1px gap,
+   so five rows plus the list's own 2px padding never clip a half row. */
+.code-ide-chats-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 1px 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    max-height: calc(var(--code-ide-chat-rows, 5) * 25px + 2px);
+}
+.code-ide-chats-list::-webkit-scrollbar {
+    width: 8px;
+}
+.code-ide-chats-list::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 8px;
+    background-clip: content-box;
+    background-color: var(--border);
+}
+.code-ide-chat-row {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 24px;
+    padding: 0 7px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-secondary, var(--text));
+    text-align: left;
+    cursor: pointer;
+}
+.code-ide-chat-row:hover,
+.code-ide-chat-row.is-cursor {
+    background: var(--surface-2);
+    color: var(--text);
+}
+.code-ide-chat-row.is-cursor {
+    box-shadow: inset 0 0 0 1px var(--border);
+}
+.code-ide-chat-row.is-active {
+    background: var(--surface-3, var(--surface-2));
+    color: var(--text);
+}
+.code-ide-chat-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 11.5px;
+}
+.code-ide-chats-empty {
+    padding: 6px 7px;
+    color: var(--muted);
+    font-size: 11.5px;
+}
+
+/* The sidebar keeps its column-1 placement; it is hidden (not unmounted) when
+   collapsed, as in the Agent view. */
+.code-shell--ide.code-shell--sidebar-collapsed .code-sidebar {
+    opacity: 0;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+/* The Agent view's floating corner pieces that make no sense here. */
+.code-shell--ide .code-pane-resize,
+.code-shell--ide .code-task-chips,
+.code-shell--ide .code-rightpanel-toggle {
+    display: none;
+}
+
+/* ── The Agent | IDE toggle + the chat toggle (title bar) ───────────────────── */
+.code-layout-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 24px;
+    margin-left: 6px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+}
+.code-layout-toggle-btn {
+    height: 20px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+}
+.code-layout-toggle-btn:hover {
+    color: var(--text);
+}
+.code-layout-toggle-btn.active {
+    background: var(--surface-2, rgba(0, 0, 0, 0.05));
+    color: var(--text);
+    box-shadow: none;
+}
+.code-layout-toggle-separator {
+    color: var(--border);
+    font-size: 12px;
+    line-height: 20px;
+    user-select: none;
+    pointer-events: none;
+}
+
+/* Toolbar: the changed-files count badge on the Changes icon. */
+.code-tool-count {
+    position: absolute;
+    top: -3px;
+    right: -4px;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 3px;
+    border-radius: 7px;
+    background: var(--blue);
+    color: #fff;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 14px;
+    text-align: center;
+    pointer-events: none;
+}
+
+/* ── The sidebar in IDE mode: the Explorer owns the column ────────────────────── */
+.code-sidebar-more {
+    position: relative;
+}
+.code-sidebar-more-menu {
+    position: absolute;
+    left: 8px;
+    top: calc(100% - 4px);
+    z-index: 40;
+    min-width: 200px;
+    padding: 4px;
+    border-radius: 10px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+
+/* The IDE Explorer begins directly below the shared title bar. Its project and
+   workspace actions moved into IdeProjectSelector beside Agent | IDE. */
+.code-shell--ide .code-sidebar {
+    position: relative;
+    /* 36px shared title band + 42px activity bar + the original 16px inset. */
+    padding: 36px 16px 12px 58px;
+    border-right: 0;
+}
+.code-shell--ide .code-sidebar::after {
+    content: "";
+    position: absolute;
+    z-index: 20;
+    top: 36px;
+    right: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--border);
+    pointer-events: none;
+}
+.code-ide-activity {
+    position: absolute;
+    top: 36px;
+    bottom: 0;
+    left: 0;
+    width: 42px;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    background: var(--bg);
+    border-right: 1px solid var(--border);
+}
+.code-ide-activity-btn {
+    position: relative;
+    width: 42px;
+    height: 42px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+}
+.code-ide-activity-btn svg {
+    width: 20px;
+    height: 20px;
+}
+.code-ide-activity-btn:hover {
+    color: var(--text);
+}
+.code-ide-activity-btn.active {
+    color: var(--blue);
+}
+.code-ide-activity-btn.active::before {
+    content: '';
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    left: 0;
+    width: 2px;
+    border-radius: 0 2px 2px 0;
+    background: var(--blue);
+}
+.code-ide-activity-btn:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: -3px;
+}
+.window-controls .code-ide-project-selector {
+    flex: 0 1 210px;
+    justify-content: flex-start;
+    min-width: 0;
+    margin-left: 4px;
+}
+.code-ide-project-selector .code-explorer-switcher-btn {
+    width: 100%;
+    max-width: 100%;
+    justify-content: flex-start;
+}
+.code-ide-project-selector .code-explorer-switcher-name {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+.code-ide-project-selector .code-explorer-branch {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+.window-controls .code-ide-project-menu {
+    top: calc(100% + 6px);
+    left: 0;
+    right: auto;
+    width: 240px;
+    max-width: min(280px, calc(100vw - 24px));
+    max-height: 420px;
+    overflow-y: auto;
+}
+.code-ide-project-recents {
+    max-height: 220px;
+    overflow-y: auto;
+}
+.code-ide-project-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.code-ide-project-divider {
+    height: 1px;
+    margin: 4px;
+    background: var(--border);
+}
+@media (max-width: 900px) {
+    .window-controls .code-ide-project-selector { flex-basis: 160px; }
+    .code-ide-project-selector .code-explorer-branch { display: none; }
+}
+
+.code-explorer {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    margin: 0 -10px -12px;
+    /* Let the Explorer run to the sidebar's bottom edge; its own padding
+       replaces the sidebar's. */
+    padding: 0 10px 12px;
+    border-top: 0;
+}
+.code-explorer-head {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    height: 32px;
+    padding: 0 2px 0 4px;
+}
+.code-explorer-title {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+.code-explorer-switcher {
+    position: relative;
+    min-width: 0;
+    flex: 1 1 auto;
+    display: flex;
+    justify-content: flex-end;
+}
+.code-explorer-switcher-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    min-width: 0;
+    height: 24px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.code-explorer-switcher-btn:hover {
+    background: var(--surface-2, rgba(0, 0, 0, 0.05));
+}
+.code-explorer-switcher-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.code-explorer-branch {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted);
+    background: var(--surface-2, rgba(0, 0, 0, 0.06));
+    border-radius: 4px;
+    padding: 1px 5px;
+    max-width: 90px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.code-explorer-switcher .code-project-chevron {
+    color: var(--muted);
+    font-size: 12px;
+    transform: rotate(0deg);
+}
+.code-explorer-switcher .code-project-chevron.open {
+    transform: rotate(90deg);
+}
+.code-explorer-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 2px);
+    z-index: 40;
+    min-width: 200px;
+    max-width: 280px;
+    padding: 4px;
+    border-radius: 10px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+.code-explorer-menu .is-current {
+    font-weight: 600;
+}
+
+.code-explorer-tree {
+    flex: 1 1 auto;
+    min-height: 0;
+    /* 🔴 The tree MUST scroll here: the Explorer's job is browsing a whole repo,
+       and a folder with hundreds of files would otherwise be cut off at the
+       sidebar's bottom edge with no way to reach the rest. */
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+.code-explorer-tree .file-tree {
+    height: auto;
+    min-height: 100%;
+}
+
+/* ── Source Control ──────────────────────────────────────────────────────── */
+.code-source {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    margin: 0 -10px -12px;
+    padding: 0 8px 0;
+    background: var(--bg);
+}
+.code-source-head {
+    padding: 0 2px;
+}
+.code-source-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    margin-left: auto;
+}
+.code-source-toolbar button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+}
+.code-source-toolbar button:hover:not(:disabled) {
+    background: var(--surface-2);
+    color: var(--text);
+}
+.code-source-toolbar button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+.code-source-branch {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    min-height: 28px;
+    padding: 4px 5px;
+    border-top: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--muted);
+}
+.code-source-branch-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-2);
+    font-weight: 600;
+}
+.code-source-branch-count {
+    flex: 0 0 auto;
+    margin-left: auto;
+    color: var(--muted);
+    font-size: 10px;
+}
+.code-source-commit {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 2px 2px 9px;
+}
+.code-source-message-wrap {
+    min-width: 0;
+}
+.code-source-commit textarea {
+    display: block;
+    width: 100%;
+    min-height: 28px;
+    max-height: 130px;
+    resize: vertical;
+    padding: 5px 7px;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    background: var(--surface-1, var(--bg-sidebar));
+    color: var(--text);
+    font: 11px/1.45 var(--font-ui, sans-serif);
+    outline: none;
+}
+.code-source-commit textarea::placeholder {
+    color: var(--muted);
+    opacity: 0.9;
+}
+.code-source-commit textarea:focus {
+    border-color: var(--accent, var(--blue));
+}
+.code-source-commit-split {
+    position: relative;
+    display: flex;
+    width: 100%;
+    border-radius: 3px;
+}
+.code-source-commit-btn {
+    flex: 1 1 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-width: 0;
+    min-height: 26px;
+    padding: 3px 10px;
+    border: 0;
+    border-radius: 3px 0 0 3px;
+    background: var(--blue);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.code-source-commit-menu-btn {
+    flex: 0 0 25px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-left: 1px solid rgba(255, 255, 255, 0.24);
+    border-radius: 0 3px 3px 0;
+    background: var(--blue);
+    color: #fff;
+    cursor: pointer;
+}
+.code-source-commit-menu-btn svg {
+    width: 12px;
+    transform: rotate(90deg);
+}
+.code-source-commit-btn:disabled,
+.code-source-commit-menu-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+.code-source-commit-menu {
+    position: absolute;
+    z-index: 60;
+    top: calc(100% + 3px);
+    left: 0;
+    right: 0;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+}
+.code-source-commit-menu button {
+    display: block;
+    width: 100%;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--text-2);
+    text-align: left;
+    font-size: 11px;
+    cursor: pointer;
+}
+.code-source-commit-menu button:hover:not(:disabled) {
+    background: var(--surface-2);
+    color: var(--text);
+}
+.code-source-commit-menu button:disabled {
+    opacity: 0.4;
+}
+.code-source-commit-hint {
+    color: var(--muted);
+    font-size: 10px;
+    line-height: 1.4;
+}
+.code-source-error,
+.code-source-notice {
+    margin: 0 2px 6px;
+    padding: 6px 7px;
+    border-radius: 6px;
+    font-size: 11px;
+    line-height: 1.4;
+}
+.code-source-error {
+    background: color-mix(in srgb, var(--red, #d33) 12%, transparent);
+    color: var(--red, #c22);
+}
+.code-source-notice {
+    background: var(--surface-2);
+    color: var(--text-2);
+}
+.code-source-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+.code-source-section {
+    margin-top: 0;
+    border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+}
+.code-source-section-head {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 24px;
+    padding: 0 2px;
+    color: var(--text-2);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+}
+.code-source-section-toggle {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.code-source-section-toggle > svg:first-child {
+    flex: 0 0 14px;
+}
+.code-source-section-toggle > svg:first-child path {
+    transform-origin: 8px 8px;
+    transition: transform 100ms ease;
+}
+.code-source-section-toggle > svg:first-child path.is-open {
+    transform: rotate(90deg);
+}
+.code-source-section-toggle:hover {
+    color: var(--text);
+}
+.code-source-count {
+    min-width: 15px;
+    padding: 0 4px;
+    border-radius: 8px;
+    background: var(--surface-2);
+    text-align: center;
+    font-size: 9px;
+    letter-spacing: 0;
+}
+.code-source-bulk {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 500;
+    cursor: pointer;
+}
+.code-source-bulk:hover {
+    color: var(--text);
+}
+.code-source-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+.code-source-row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+}
+.code-source-open {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 24px;
+    padding: 2px 3px;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--text-2);
+    text-align: left;
+    cursor: pointer;
+}
+.code-source-open .file-icon {
+    flex: 0 0 16px;
+}
+.code-source-open:hover {
+    background: var(--hover);
+    color: var(--text);
+}
+.code-source-letter {
+    flex: 0 0 13px;
+    font-family: var(--font-mono, monospace);
+    font-size: 11px;
+    text-align: center;
+}
+.code-source-path {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: 11.5px;
+}
+.code-source-dir {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--muted);
+}
+.code-source-dir::before {
+    content: " ";
+}
+.code-source-base {
+    flex: 0 0 auto;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.code-source-actions {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    padding-right: 2px;
+    opacity: 0;
+    pointer-events: none;
+}
+.code-source-row:hover,
+.code-source-row:focus-within {
+    background: var(--hover);
+}
+.code-source-row:hover .code-source-actions,
+.code-source-row:focus-within .code-source-actions {
+    opacity: 1;
+    pointer-events: auto;
+}
+.code-source-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 21px;
+    height: 21px;
+    padding: 0 3px;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 9px;
+    line-height: 1;
+    cursor: pointer;
+}
+.code-source-action:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+.code-source-action.is-danger:hover {
+    color: var(--red, #c22);
+}
+.code-source-action:disabled,
+.code-source-bulk:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+.code-source-empty {
+    padding: 12px 7px;
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.5;
+}
+.code-source-graph {
+    margin-top: 4px;
+}
+.code-source-graph .code-source-section-toggle {
+    gap: 1px;
+}
+.code-source-graph .code-source-section-toggle > svg:nth-child(2) {
+    margin-right: 3px;
+    color: var(--muted);
+}
+.code-source-graph-auto {
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 400;
+}
+.code-source-graph-list {
+    position: relative;
+    padding: 2px 0 5px;
+}
+.code-source-graph-list::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 5px;
+    left: 9px;
+    width: 1px;
+    background: var(--border);
+}
+.code-source-commit-row {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    min-width: 0;
+    padding: 4px 2px 4px 0;
+}
+.code-source-graph-dot {
+    position: relative;
+    z-index: 1;
+    flex: 0 0 7px;
+    width: 7px;
+    height: 7px;
+    margin: 5px 0 0 6px;
+    border: 2px solid var(--bg);
+    border-radius: 50%;
+    background: var(--blue);
+    box-shadow: 0 0 0 1px var(--blue);
+    box-sizing: content-box;
+}
+.code-source-commit-copy {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.code-source-commit-subject {
+    overflow: hidden;
+    color: var(--text-2);
+    font-size: 11px;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.code-source-commit-meta {
+    overflow: hidden;
+    margin-top: 1px;
+    color: var(--muted);
+    font-size: 9.5px;
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.code-source-commit-refs {
+    flex: 0 1 auto;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 2px;
+    max-width: 42%;
+}
+.code-source-commit-refs span {
+    overflow: hidden;
+    max-width: 110px;
+    padding: 1px 4px;
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--purple, #8250df) 18%, transparent);
+    color: var(--purple, #a371f7);
+    font-size: 8.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.code-source-commit-refs span.is-head {
+    background: color-mix(in srgb, var(--blue) 18%, transparent);
+    color: var(--blue);
+}
+.code-source-graph-empty {
+    padding: 8px 6px 8px 20px;
+    color: var(--muted);
+    font-size: 10.5px;
+    line-height: 1.4;
+}
+
+/* File-tree decorations: the git letter and the agent-unviewed dot. */
+.file-tree-decorations {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding-left: 6px;
+}
+.file-tree-git {
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+}
+.file-tree-git--m {
+    color: #9a6700;
+}
+.file-tree-git--a {
+    color: #1a7f37;
+}
+.file-tree-git--d {
+    color: #c4271c;
+}
+.file-tree-git--r,
+.file-tree-git--c {
+    color: #8250df;
+}
+.file-tree-git--u {
+    color: #0550ae;
+}
+.file-tree-git--untracked {
+    color: var(--muted);
+}
+.file-tree-unviewed-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--blue);
+    box-shadow: 0 0 0 2px var(--bg-sidebar);
+    flex: 0 0 auto;
+}
+.file-tree-node.is-open .file-name {
+    color: var(--text);
+    font-weight: 600;
+}
+
+/* ── The editor column ──────────────────────────────────────────────────────── */
+.code-ide-editor {
+    /* One horizontal guide for every piece of editor chrome. Monaco's gutter is
+       kept fixed at four digits in CodeEditor, so this inset does not move when
+       a file crosses 1,000 lines and the notes never disagree with the editor. */
+    --code-ide-content-inset: 12px;
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    min-height: 0;
+    display: grid;
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 36px 38px minmax(0, 1fr);
+    background: var(--bg);
+    overflow: hidden;
+}
+.code-ide-titlebar-band {
+    grid-row: 1;
+    min-width: 0;
+    background: var(--bg);
+}
+.code-ide-tabstrip {
+    grid-row: 2;
+    display: flex;
+    align-items: stretch;
+    min-width: 0;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-sidebar);
+}
+.code-ide-tabs-scroll {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: stretch;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+}
+.code-ide-tabs-scroll::-webkit-scrollbar {
+    display: none;
+}
+.code-ide-tabstrip-empty {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 var(--code-ide-content-inset);
+    font-size: 12px;
+    color: var(--muted);
+}
+.code-ide-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 38px;
+    padding: 0 8px 0 var(--code-ide-content-inset);
+    border: 0;
+    border-right: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    flex: 0 0 auto;
+}
+.code-ide-tab:hover {
+    color: var(--text-2);
+    background: var(--surface-2, rgba(0, 0, 0, 0.03));
+}
+.code-ide-tab.active {
+    background: var(--bg);
+    color: var(--text);
+    box-shadow: inset 0 2px 0 var(--blue);
+}
+.code-ide-tab.is-unsaved .code-ide-tab-name {
+    font-style: normal;
+}
+.code-ide-tab-name {
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.code-ide-tab-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: 0 0 auto;
+}
+.code-ide-tab-dot--unsaved {
+    background: var(--text-2);
+}
+.code-ide-tab-dot--unviewed {
+    background: var(--blue);
+}
+.code-ide-tab-git {
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+}
+.code-ide-tab-git--m {
+    color: #9a6700;
+}
+.code-ide-tab-git--a {
+    color: #1a7f37;
+}
+.code-ide-tab-git--d {
+    color: #c4271c;
+}
+.code-ide-tab-git--u {
+    color: #0550ae;
+}
+.code-ide-tab-git--untracked {
+    color: var(--muted);
+}
+.code-ide-tab-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    margin-left: 2px;
+    border-radius: 4px;
+    color: var(--muted);
+    opacity: 0;
+    transition: opacity 100ms ease, background 100ms ease;
+}
+.code-ide-tab:hover .code-ide-tab-close,
+.code-ide-tab.active .code-ide-tab-close {
+    opacity: 1;
+}
+/* A dirty tab shows the dot INSTEAD OF the close X until hover, like VS Code.
+   The invisible close still reserves its slot, so hovering never shifts the name. */
+.code-ide-tab.is-unsaved .code-ide-tab-close {
+    opacity: 0;
+}
+.code-ide-tab.is-unsaved .code-ide-tab-dot--unsaved {
+    position: absolute;
+    right: 13px;
+    transition: opacity 100ms ease;
+}
+.code-ide-tab.is-unsaved:hover .code-ide-tab-close,
+.code-ide-tab.is-unsaved:focus-within .code-ide-tab-close {
+    opacity: 1;
+}
+.code-ide-tab.is-unsaved:hover .code-ide-tab-dot--unsaved,
+.code-ide-tab.is-unsaved:focus-within .code-ide-tab-dot--unsaved {
+    opacity: 0;
+}
+.code-ide-tab-close:hover {
+    background: var(--surface-2, rgba(0, 0, 0, 0.08));
+    color: var(--text);
+}
+
+.code-ide-strip-actions {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0 6px;
+    position: relative;
+}
+.code-ide-strip-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+}
+.code-ide-strip-btn:hover {
+    color: var(--text-2);
+    background: var(--surface-2, rgba(0, 0, 0, 0.05));
+}
+.code-ide-strip-btn.is-active {
+    color: var(--blue);
+    background: var(--surface-2, rgba(0, 0, 0, 0.05));
+}
+.code-ide-strip-count {
+    position: absolute;
+    top: 1px;
+    right: 0;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 3px;
+    border-radius: 7px;
+    background: var(--blue);
+    color: #fff;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 14px;
+    text-align: center;
+    pointer-events: none;
+}
+.code-ide-strip-drag {
+    width: 24px;
+    align-self: stretch;
+}
+
+.code-ide-body {
+    grid-row: 3;
+    position: relative;
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+.code-ide-pane {
+    position: absolute;
+    inset: 0;
+    overflow: auto;
+}
+.code-ide-monaco {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+}
+
+/* ── Agent notes: a compact reading aid, not a second editor ────────────────── */
+.code-agent-notes {
+    flex: 0 0 auto;
+    max-height: 176px;
+    overflow-y: auto;
+    border-top: 1px solid var(--border);
+    background: var(--bg-sidebar);
+    color: var(--text-2);
+    scrollbar-width: thin;
+}
+.code-agent-notes:not(.is-open) {
+    max-height: 32px;
+}
+.code-agent-notes-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 0 var(--code-ide-content-inset);
+    background: var(--bg-sidebar);
+}
+.code-agent-notes-toggle {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 31px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    text-align: left;
+    cursor: pointer;
+}
+.code-agent-notes-toggle:hover {
+    color: var(--text);
+}
+.code-agent-notes-chevron {
+    flex: 0 0 12px;
+    font-size: 14px;
+    text-align: center;
+    transition: transform 120ms ease;
+}
+.code-agent-notes-chevron.open {
+    transform: rotate(90deg);
+}
+.code-agent-notes-title {
+    flex: 0 0 auto;
+    color: var(--text-2);
+    font-size: 11px;
+    font-weight: 600;
+}
+.code-agent-notes-file {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 10.5px;
+    color: var(--muted);
+}
+.code-agent-notes-review {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 6px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 10.5px;
+    cursor: pointer;
+}
+.code-agent-notes-review:hover {
+    background: var(--surface-2);
+    color: var(--blue);
+}
+.code-agent-notes-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(180px, 0.8fr);
+    gap: 16px;
+    padding: 4px var(--code-ide-content-inset) 12px;
+    font-size: 11.5px;
+    line-height: 1.45;
+}
+.code-agent-notes-summary-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+.code-agent-notes-summary {
+    flex: 1 1 auto;
+    margin: 0;
+    color: var(--text-2);
+}
+.code-agent-notes-why {
+    margin: 5px 0 0;
+    color: var(--muted);
+    font-size: 10.5px;
+    line-height: 1.4;
+}
+.code-agent-notes-why-label {
+    display: inline-block;
+    margin-right: 5px;
+    color: var(--muted);
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+.code-agent-notes-stats {
+    flex: 0 0 auto;
+    display: inline-flex;
+    gap: 5px;
+    font: 10px/1.5 var(--font-mono, monospace);
+}
+.code-agent-notes-stats .is-added {
+    color: #1a7f37;
+}
+.code-agent-notes-stats .is-removed {
+    color: #c4271c;
+}
+.code-agent-notes-ranges {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 9px;
+}
+.code-agent-notes-label {
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 600;
+}
+.code-agent-notes-ranges .code-agent-notes-label {
+    margin-right: 2px;
+}
+.code-agent-notes-range,
+.code-agent-notes-all {
+    padding: 2px 5px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-2);
+    font: 9.5px/1.35 var(--font-mono, monospace);
+    cursor: pointer;
+}
+.code-agent-notes-range:hover:not(:disabled),
+.code-agent-notes-all:hover {
+    border-color: var(--blue);
+    color: var(--blue);
+}
+.code-agent-notes-range:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+.code-agent-notes-connections {
+    min-width: 0;
+    padding-left: 14px;
+    border-left: 1px solid var(--border);
+}
+.code-agent-notes-empty,
+.code-agent-notes-failed {
+    margin: 5px 0 0;
+    color: var(--muted);
+    font-size: 10.5px;
+}
+.code-agent-notes-failed {
+    color: var(--red, #c22);
+}
+.code-agent-notes-imports {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 5px;
+}
+.code-agent-notes-import {
+    min-width: 0;
+    max-width: 100%;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    overflow: hidden;
+    padding: 2px 5px;
+    border: 0;
+    border-radius: 4px;
+    background: var(--surface-2, transparent);
+    color: var(--blue);
+    font: 10px/1.4 var(--font-mono, monospace);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.code-agent-notes-import:hover {
+    background: color-mix(in srgb, var(--blue) 12%, transparent);
+}
+.code-agent-notes-more {
+    align-self: center;
+    color: var(--muted);
+    font-size: 10px;
+}
+@media (max-width: 900px) {
+    .code-agent-notes-body {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+    .code-agent-notes-connections {
+        padding: 8px 0 0;
+        border-top: 1px solid var(--border);
+        border-left: 0;
+    }
+}
+.code-ide-body {
+    gap: 0;
+}
+.code-ide-changebar {
+    position: relative;
+    z-index: 3;
+    flex: 0 0 auto;
+    min-width: 0;
+    min-height: 30px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 6px 3px var(--code-ide-content-inset);
+    border-bottom: 1px solid color-mix(in srgb, var(--blue) 20%, var(--border));
+    background: color-mix(in srgb, var(--blue) 6%, var(--bg));
+    color: var(--text-2);
+    font-size: 11px;
+}
+.code-ide-changebar-dot {
+    width: 6px;
+    height: 6px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: var(--blue);
+}
+.code-ide-changebar-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.code-ide-changebar-action,
+.code-ide-changebar-icon {
+    flex: 0 0 auto;
+    height: 23px;
+    padding: 0 7px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text-2);
+    font: inherit;
+    cursor: pointer;
+}
+.code-ide-changebar-action:hover,
+.code-ide-changebar-icon:hover {
+    border-color: var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+}
+.code-ide-changebar-icon {
+    width: 24px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.code-ide-changebar-dismiss { margin-left: 1px; color: var(--faint); }
+
+/* Latest-agent-edit decorations. These are deliberately distinct from the file's
+   persistent git letter/unviewed dot; the full diff remains in Changes. */
+.code-agent-change--added { background: rgba(52, 168, 113, 0.10); }
+.code-agent-change--modified { background: rgba(78, 139, 219, 0.11); }
+.code-agent-change--deleted { background: rgba(219, 99, 92, 0.045); }
+.code-agent-change-gutter {
+    border-left: 2px solid transparent;
+    background: transparent;
+}
+.code-agent-change-gutter--added { border-left-color: #34a871; }
+.code-agent-change-gutter--modified { border-left-color: #4e8bdb; }
+.code-agent-change-gutter--deleted { border-left-color: #db635c; }
+.code-agent-change-deleted-glyph::after {
+    content: '';
+    display: block;
+    width: 0;
+    height: 0;
+    margin: 5px 0 0 2px;
+    border-top: 3px solid transparent;
+    border-bottom: 3px solid transparent;
+    border-left: 4px solid #db635c;
+}
+[data-theme='dark'] .code-agent-change--added { background: rgba(52, 168, 113, 0.14); }
+[data-theme='dark'] .code-agent-change--modified { background: rgba(78, 139, 219, 0.16); }
+[data-theme='dark'] .code-agent-change--deleted { background: rgba(219, 99, 92, 0.08); }
+/* 🔴 IDE style has NO toolbar (the tab strip above is the chrome), so the base
+   `.code-editor` grid — 36px toolbar row + editor row — would put Monaco in the
+   36px row and leave the column empty. One row, filled. */
+.code-editor--ide {
+    grid-template-rows: minmax(0, 1fr);
+    height: 100%;
+}
+.code-editor--ide .monaco-editor {
+    --vscode-editorLineHighlightBorder: rgba(0, 0, 0, 0.04);
+}
+.code-ide-empty {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    color: var(--muted);
+    padding: 24px;
+    text-align: center;
+}
+.code-ide-empty-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-2);
+}
+.code-ide-empty-hint {
+    font-size: 12.5px;
+    max-width: 360px;
+    line-height: 1.5;
+}
+
+/* The changed-on-disk conflict banner. */
+.code-ide-conflict {
+    position: relative;
+    flex: 0 0 auto;
+    z-index: 5;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 12px 0;
+    max-width: none;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: var(--bg);
+    border: 1px solid var(--amber, #d4a72c);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+    font-size: 12.5px;
+}
+
+/* Close-confirm dialog for an unsaved tab. */
+.code-ide-confirm {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 60px;
+    background: rgba(0, 0, 0, 0.18);
+}
+.code-ide-confirm-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+    padding: 16px;
+    max-width: 420px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.code-ide-confirm-title {
+    font-size: 13.5px;
+    font-weight: 600;
+}
+.code-ide-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+/* ── Changes view ───────────────────────────────────────────────────────────── */
+.code-changes {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: minmax(220px, 32%) minmax(0, 1fr);
+    min-width: 0;
+    min-height: 0;
+}
+.code-changes-list {
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    border-right: 1px solid var(--border);
+    background: var(--bg-sidebar);
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.code-changes-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 6px 6px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+.code-changes-count {
+    background: var(--surface-2, rgba(0, 0, 0, 0.06));
+    border-radius: 8px;
+    padding: 0 6px;
+    font-size: 10px;
+}
+.code-changes-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 5px 6px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+    min-width: 0;
+}
+.code-changes-row:hover {
+    background: var(--surface-2, rgba(0, 0, 0, 0.04));
+}
+.code-changes-row.active {
+    background: var(--surface-2, rgba(0, 0, 0, 0.07));
+    color: var(--text);
+}
+.code-changes-letter {
+    width: 14px;
+    flex: 0 0 auto;
+    text-align: center;
+    font-size: 10.5px;
+    font-weight: 700;
+}
+.code-changes-letter--m {
+    color: #9a6700;
+}
+.code-changes-letter--a {
+    color: #1a7f37;
+}
+.code-changes-letter--d {
+    color: #c4271c;
+}
+.code-changes-letter--r,
+.code-changes-letter--c {
+    color: #8250df;
+}
+.code-changes-letter--u {
+    color: #0550ae;
+}
+.code-changes-letter--untracked {
+    color: var(--muted);
+}
+.code-changes-path {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.code-changes-dir {
+    color: var(--muted);
+}
+.code-changes-diff {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+.code-changes-diff-head {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 34px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-2);
+}
+.code-changes-diff-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.code-changes-unviewed {
+    font-size: 11px;
+    color: var(--blue);
+    font-weight: 600;
+    white-space: nowrap;
+}
+.code-changes-diff-actions {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.code-changes-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+}
+.code-changes-close:hover {
+    background: var(--surface-2, rgba(0, 0, 0, 0.06));
+    color: var(--text);
+}
+.code-changes-diff-body {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+.code-changes-empty {
+    padding: 18px;
+    font-size: 12.5px;
+    color: var(--muted);
+    line-height: 1.5;
+}
+
+/* ── The chat column's resize handle (its left edge) ───────────────────────── */
+.code-ide-resize {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: var(--code-ide-chat-w, 440px);
+    width: 10px;
+    transform: translateX(5px);
+    z-index: 9;
+    cursor: col-resize;
+}
+.code-ide-resize::after {
+    content: "";
+    position: absolute;
+    top: 14px;
+    bottom: 14px;
+    left: 4px;
+    width: 2px;
+    border-radius: 2px;
+    background: transparent;
+    transition: background 120ms ease;
+}
+.code-ide-resize:hover::after,
+.code-ide-resize.dragging::after {
+    background: var(--blue);
+}
+
+/* Explorer's right edge. It follows the panel width even in the narrow overlay,
+   where --code-sidebar-w (the in-flow track) is deliberately 0. */
+.code-ide-sidebar-resize {
+    position: absolute;
+    top: 36px;
+    bottom: 0;
+    left: var(--code-ide-sidebar-w, 300px);
+    width: 10px;
+    transform: translateX(-5px);
+    z-index: 36;
+    cursor: col-resize;
+    outline: none;
+}
+.code-ide-sidebar-resize::after {
+    content: "";
+    position: absolute;
+    top: 14px;
+    bottom: 14px;
+    left: 4px;
+    width: 2px;
+    border-radius: 2px;
+    background: transparent;
+    transition: background 120ms ease;
+}
+.code-ide-sidebar-resize:hover::after,
+.code-ide-sidebar-resize.dragging::after,
+.code-ide-sidebar-resize:focus-visible::after {
+    background: var(--blue);
+}
+
+/* Exact project-search hit, revealed from the activity-bar Search panel.
+   Selection is the immediate cue; this decoration keeps the match visible
+   after focus moves away from Monaco. */
+.code-search-reveal-highlight {
+    background: rgba(250, 204, 21, 0.35);
+    border-radius: 2px;
+    box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.22);
+}
+
+/* ── The bottom terminal ────────────────────────────────────────────────────── */
+@keyframes code-ide-terminal-slide-up {
+    from {
+        transform: translateY(100%);
+    }
+    to {
+        transform: translateY(0);
+    }
+}
+.code-ide-terminal.is-open {
+    animation: code-ide-terminal-slide-up 160ms ease;
+}
+.code-ide-terminal {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--code-term-bg, #ffffff);
+    border-top: 1px solid var(--border);
+}
+.code-ide-terminal:not(.is-open) {
+    display: none;
+}
+.code-ide-terminal-resize {
+    flex: 0 0 auto;
+    height: 6px;
+    margin-bottom: -3px;
+    cursor: row-resize;
+    background: transparent;
+    position: relative;
+    z-index: 1;
+}
+.code-ide-terminal-resize:hover,
+.code-ide-terminal-resize.dragging {
+    background: var(--blue);
+    opacity: 0.35;
+}
+.code-ide-terminal-header {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 30px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface, var(--bg-sidebar));
+    user-select: none;
+}
+.code-ide-terminal-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+.code-ide-terminal-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.code-ide-terminal-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+}
+.code-ide-terminal-close:hover {
+    background: var(--surface-2, rgba(0, 0, 0, 0.06));
+    color: var(--text);
+}
+.code-ide-terminal .code-terminal-host {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+/* ── The "Edited N files" toast ─────────────────────────────────────────────── */
+.code-ide-toast {
+    position: absolute;
+    top: 82px;
+    right: calc(var(--code-ide-chat-w, 440px) + 14px);
+    z-index: 20;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px 6px 12px;
+    border-radius: 10px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+    font-size: 12.5px;
+    color: var(--text-2);
+}
+.code-shell--ide-chat-hidden .code-ide-toast {
+    /* The 36px title band + 38px tab strip already clear the corner cluster. */
+    right: 14px;
+}
+.code-ide-toast-close {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 2px;
+}
+
+/* ── Open Editors ───────────────────────────────────────────────────────────── */
+/* Open Editors lives INSIDE the Explorer (VS Code order) and owns its height:
+   flex 0 0 auto so the file tree below can never squeeze the rows to nothing
+   (the reported "no Open Editors visible with a file open"). The list scrolls
+   once it reaches the 190px cap. */
+.code-open-editors {
+    flex: 0 0 auto;
+    min-height: 0;
+    max-height: 190px;
+    display: flex;
+    flex-direction: column;
+    margin: 0 -10px 4px;
+    padding: 0 10px 4px;
+    border-top: 1px solid var(--border);
+}
+.code-open-editors-toggle {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 4px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 650;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    cursor: pointer;
+}
+.code-open-editors-toggle svg {
+    transition: transform 120ms ease;
+}
+.code-open-editors-toggle svg.is-open {
+    transform: rotate(90deg);
+}
+.code-open-editors-count {
+    margin-left: auto;
+    font-size: 10px;
+    letter-spacing: 0;
+}
+.code-open-editors-list {
+    flex: 1 1 auto;
+    min-height: 25px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+.code-open-editor-row {
+    width: 100%;
+    height: 25px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 7px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 11.5px;
+    cursor: pointer;
+    text-align: left;
+}
+.code-open-editor-row:hover {
+    background: var(--surface-2, rgba(0, 0, 0, .05));
+}
+.code-open-editor-row.is-active {
+    color: var(--text);
+    background: var(--surface-3, var(--surface-2));
+}
+.code-open-editor-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.code-open-editor-dirty,
+.code-open-editor-unviewed {
+    flex: 0 0 auto;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--text-2);
+}
+.code-open-editor-unviewed {
+    background: var(--blue);
+}
+
+/* ── Breadcrumbs + empty-state Quick Open ───────────────────────────────────── */
+.code-ide-breadcrumbs {
+    flex: 0 0 auto;
+    min-width: 0;
+    height: 27px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0 var(--code-ide-content-inset);
+    overflow: hidden;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+    background: var(--bg);
+    font-size: 11px;
+    white-space: nowrap;
+}
+.code-ide-breadcrumb-folder {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.code-ide-breadcrumb-file {
+    min-width: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text-2);
+}
+.code-ide-breadcrumb-separator {
+    flex: 0 0 auto;
+    opacity: .45;
+}
+.code-ide-empty-quick {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 14px;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--bg);
+    color: var(--text-2);
+    cursor: pointer;
+    font-size: 12px;
+}
+.code-ide-empty-quick:hover {
+    border-color: var(--blue);
+    color: var(--text);
+}
+.code-ide-empty-quick kbd {
+    color: var(--muted);
+    font-size: 10px;
+}
+
+/* ── Tab context menu ───────────────────────────────────────────────────────── */
+.code-ide-tab-menu {
+    position: fixed;
+    z-index: 100;
+    width: 208px;
+    padding: 5px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--bg);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, .24);
+}
+.code-ide-tab-menu-title {
+    padding: 5px 8px 7px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted);
+    font-size: 10.5px;
+    font-weight: 600;
+}
+.code-ide-tab-menu button {
+    width: 100%;
+    height: 29px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text-2);
+    text-align: left;
+    font-size: 12px;
+    cursor: pointer;
+}
+.code-ide-tab-menu button:hover,
+.code-ide-tab-menu button:focus-visible {
+    outline: none;
+    color: var(--text);
+    background: var(--surface-2);
+}
+.code-ide-tab-menu-separator {
+    height: 1px;
+    margin: 4px;
+    background: var(--border);
+}
+
+/* ── Quick Open (editor-scoped, never a floating chat card) ─────────────────── */
+.code-quick-open-layer {
+    position: absolute;
+    z-index: 80;
+    top: 36px;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 46px 16px 16px;
+    background: color-mix(in srgb, var(--bg) 34%, transparent);
+}
+.code-quick-open {
+    width: min(640px, 100%);
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg);
+    box-shadow: 0 18px 56px rgba(0, 0, 0, .30);
+}
+.code-quick-open-input {
+    flex: 0 0 auto;
+    height: 42px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    color: var(--muted);
+}
+.code-quick-open-input input {
+    flex: 1 1 auto;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--text);
+    font-size: 13px;
+}
+.code-quick-open-input kbd {
+    padding: 2px 5px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 9px;
+}
+.code-quick-open-meta,
+.code-quick-open-help {
+    flex: 0 0 auto;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 12px 7px;
+    color: var(--muted);
+    font-size: 10px;
+}
+.code-quick-open-meta span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.code-quick-open-meta span:last-child {
+    flex: 0 0 auto;
+}
+.code-quick-open-results {
+    min-height: 0;
+    max-height: min(430px, 52vh);
+    padding: 3px 6px;
+    overflow-y: auto;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+}
+.code-quick-open-row {
+    width: 100%;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 7px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-2);
+    cursor: pointer;
+    text-align: left;
+}
+.code-quick-open-row:hover,
+.code-quick-open-row.is-cursor {
+    color: var(--text);
+    background: var(--surface-2);
+}
+.code-quick-open-name {
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+}
+.code-quick-open-path {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted);
+    font-size: 10.5px;
+}
+.code-quick-open-open {
+    flex: 0 0 auto;
+    color: var(--blue);
+    font-size: 9px;
+    text-transform: uppercase;
+}
+.code-quick-open-empty {
+    padding: 18px 10px;
+    color: var(--muted);
+    font-size: 12px;
+    text-align: center;
+}
+.code-quick-open-error {
+    flex: 0 0 auto;
+    padding: 7px 12px;
+    color: var(--red, #c4271c);
+    font-size: 11px;
+}
+.code-quick-open-help {
+    display: block;
+    padding: 7px 12px;
+    text-align: center;
+}

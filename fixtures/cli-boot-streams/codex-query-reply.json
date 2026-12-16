@@ -1,0 +1,31 @@
+{
+  "format": "chatoss-cli-boot-stream-v1",
+  "cli": "codex",
+  "cliVersion": "codex-cli 0.149.1",
+  "variant": "query-reply",
+  "capturedAt": "2026-09-02T17:21:13Z",
+  "captureDurationMs": 30421,
+  "cols": 120,
+  "rows": 34,
+  "command": "/Users/example-user/.local/bin/codex",
+  "cwd": "/Users/example-user/Documents/chat-oss-projects/chat-oss/.chatoss/worktrees/chat-oss-4ede3575",
+  "shell": null,
+  "authPresent": false,
+  "exitCode": null,
+  "queryRepliesSent": 4,
+  "notes": "Direct exec with terminal mode queries (DECRQM, DA1, DSR, XTGETTCAP, OSC probes, XTVERSION, Kitty) answered like a real terminal.",
+  "chunks": [
+    {
+      "b64": "G1s/MjAwNGgbWz40OzBtG1s+N3UbWz8xMDA0aBtbNm4bXTEwOz8bXBtdMTE7PxtcG1s/dRtbYw==",
+      "tMs": 13
+    },
+    {
+      "b64": "G1s/MjAyNmgbWzE7MUgbW0o=",
+      "tMs": 23
+    },
+    {
+      "b64": "G1s2OzExMEgbWzBtG1s0OW0bW0sbWzI7MUgbWzFtG1szODs1OzY7NDltICDinKgbWzI7NUjigIobWzM5OzQ5bVVwZGF0ZSBhdmFpbGFibGUhG1syOzI0SBtbMjJtG1sybRtbMm0wLjE0OS4xIC0+IDAuMTUyLjEbWzQ7M0hSZWxlYXNlIG5vdGVzOiAbWzRtG104OztodHRwczovL2dpdGh1Yi5jb20vb3BlbmFpL2NvZGV4L3JlbGVhc2VzL2xhdGVzdAdodHRwczovL2dpdGh1Yi5jb20vb3BlbmFpL2NvZGV4L3JlbGVhc2VzL2xhdGVzdBtdODs7BxtbNjsxSBtbMjRtG1syMm0bWzM4OzU7Njs0OW3igLogMS4gVXBkYXRlIG5vdyAocnVucyBgc2ggLWMgJ2N1cmwgLWZzU0wgaHR0cHM6Ly9jaGF0Z3B0LmNvbS9jb2RleC9pbnN0YWxsLnNoIHwgQ09ERVhfTk9OX0lOVEVSQUNUSVZFPTEgc2gnYCkbWzc7M0gbWzM5OzQ5bTIuG1s3OzZIU2tpcBtbODszSDMuG1s4OzZIU2tpcBtbODsxMUh1bnRpbBtbODsxN0huZXh0G1s4OzIySHZlcnNpb24bWzEwOzNIG1sybVByZXNzIGVudGVyIHRvIGNvbnRpbnVlG1szOW0bWzQ5bRtbMG0bWz8yNWwbWz8yMDI2bA==",
+      "tMs": 23
+    }
+  ]
+}

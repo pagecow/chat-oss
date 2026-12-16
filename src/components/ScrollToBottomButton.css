@@ -1,0 +1,37 @@
+/* A floating "jump to latest" button anchored to the bottom-center of a
+   transcript. Each pane wraps its scroll container in a relative element and
+   renders this as a sibling. It fades/slides in only while visible. */
+.scroll-to-bottom-btn {
+    position: absolute;
+    right: 24px;
+    bottom: 16px;
+    z-index: 30;
+    width: 34px;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text-2);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+    cursor: pointer;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(8px);
+    transition: opacity 160ms ease, transform 160ms ease, visibility 160ms, background 120ms ease, color 120ms ease;
+    pointer-events: none;
+}
+
+.scroll-to-bottom-btn.is-visible {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+    pointer-events: auto;
+}
+
+.scroll-to-bottom-btn:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}

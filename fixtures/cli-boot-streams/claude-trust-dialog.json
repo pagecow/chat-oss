@@ -1,0 +1,47 @@
+{
+  "format": "chatoss-cli-boot-stream-v1",
+  "cli": "claude",
+  "cliVersion": "2.1.258 (Claude Code)",
+  "variant": "trust-dialog",
+  "capturedAt": "2026-09-02T17:19:23Z",
+  "captureDurationMs": 30462,
+  "cols": 120,
+  "rows": 34,
+  "command": "/Users/example-user/.local/bin/claude",
+  "cwd": "/var/folders/gt/mzyfvqw551j5fq700y8tdf9r0000gn/T/chatoss-capture-claude-zj8dx922",
+  "shell": null,
+  "authPresent": false,
+  "exitCode": null,
+  "queryRepliesSent": 0,
+  "notes": "CLI run in a FRESH untrusted directory to capture the folder-trust dialog path \u2014 whatever the CLI actually shows first there (e.g. codex 0.149.1 shows its update banner before the trust prompt).",
+  "chunks": [
+    {
+      "b64": "GzcbW3IbOBtbPzI1aA==",
+      "tMs": 453
+    },
+    {
+      "b64": "G1s/MjVsG1s/MjAwNGgbWz8xMDA0aBtbPzIwMzFo",
+      "tMs": 460
+    },
+    {
+      "b64": "DQ0KG1szODsyOzI1NTsxOTM7N23ilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIAbWzM5bQ0NChtbMkcbWzM4OzI7MjU1OzE5Mzs3bRtbMW1BY2Nlc3NpbmcbWzEyR3dvcmtzcGFjZTobWzIybRtbMzltDQ0KDQ0KG1syRxtbMW0vcHJpdmF0ZS92YXIvZm9sZGVycy9ndC9tenlmdnF3NTUxajVmcTcwMHk4dGRmOXIwMDAwZ24vVC9jaGF0b3NzLWNhcHR1cmUtY2xhdWRlLXpqOGR4OTIyG1syMm0NDQoNDQobWzJHUXVpY2sbWzhHc2FmZXR5G1sxNUdjaGVjazobWzIyR0lzG1syNUd0aGlzG1szMEdhG1szMkdwcm9qZWN0G1s0MEd5b3UbWzQ0R2NyZWF0ZWQbWzUyR29yG1s1NUdvbmUbWzU5R3lvdRtbNjNHdHJ1c3Q/G1s3MEcoTGlrZRtbNzZHeW91chtbODFHb3duG1s4NUdjb2RlLBtbOTFHYRtbOTNHd2VsbC1rbm93bhtbMTA0R29wZW4bWzEwOUdzb3VyY2UNDQobWzJHcHJvamVjdCwbWzExR29yG1sxNEd3b3JrG1sxOUdmcm9tG1syNEd5b3VyG1syOUd0ZWFtKS4bWzM2R0lmG1szOUdub3QsG1s0NEd0YWtlG1s0OUdhG1s1MUdtb21lbnQbWzU4R3RvG1s2MUdyZXZpZXcbWzY4R3doYXQncxtbNzVHaW4bWzc4R3RoaXMbWzgzR2ZvbGRlchtbOTBHZmlyc3QuDQ0KDQ0KG1syR0NsYXVkZRtbOUdDb2RlJ2xsG1sxN0diZRtbMjBHYWJsZRtbMjVHdG8bWzI4R3JlYWQsG1szNEdlZGl0LBtbNDBHYW5kG1s0NEdleGVjdXRlG1s1MkdmaQ==",
+      "tMs": 467
+    },
+    {
+      "b64": "bGVzG1s1OEdoZXJlLg0NCg0NChtbMkcbWzM4OzI7MTUzOzE1MzsxNTNtU2VjdXJpdHkbWzExR2d1aWRlG1szOW0NDQoNDQobWzJHG1szODsyOzE3NzsxODU7MjQ5beKdrxtbNEdObywbWzhHZXhpdBtbMzltDQ0KG1s0R1llcywbWzlHSRtbMTFHdHJ1c3QbWzE3R3RoaXMbWzIyR2ZvbGRlcg0NCg0NChtbMkcbWzM4OzI7MTUzOzE1MzsxNTNtRW50ZXIbWzhHdG8bWzExR2NvbmZpcm0bWzE5R8K3G1syMUdFc2MbWzI1R3RvG1syOEdjYW5jZWwbWzM5bQ0NChtbMUMbWzRB",
+      "tMs": 467
+    },
+    {
+      "b64": "G1s+MHE=",
+      "tMs": 472
+    },
+    {
+      "b64": "G1tj",
+      "tMs": 472
+    },
+    {
+      "b64": "G1s/MTAwNmwbWz8xMDAzbBtbPzEwMDJsG1s/MTAwMGwbWzFEG1s0Qg==",
+      "tMs": 30420
+    }
+  ]
+}

@@ -1,0 +1,316 @@
+/* App runtime view — the sandboxed container for running .aip apps. */
+
+.app-runtime-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+}
+
+/* 🔴 The host titlebar is the ONLY chrome a docked .aip app pays for, so it is
+   kept as small as the platform allows — a built-in section pays nothing.
+   Base (Windows, Linux, and the browser preview): 32px, normal 12px padding.
+   Those platforms draw their window controls OUTSIDE the webview, so there is
+   nothing to clear; the old unconditional `padding-left: 84px` wasted 72px of
+   horizontal chrome on every non-macOS install — exactly the ".tauri alone"
+   mistake AGENTS.md rule #9 documents. macOS gets the taller bar + the inset,
+   because `titleBarStyle: "Overlay"` draws the traffic lights OVER the webview's
+   top-left corner and app content there would sit under them. */
+.app-runtime-titlebar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    height: 32px;
+    flex-shrink: 0;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.tauri.platform-macos .app-runtime-titlebar {
+    padding-left: 84px;
+    height: 40px;
+}
+
+/* ── Floating app windows (a .aip app in its OWN window) ────────────────────
+   The app fills the whole window and this bar is its only chrome, so it doubles
+   as the window's title bar: the whole blank area drags the window (the filler
+   already carries data-tauri-drag-region) and the × closes it.
+
+   `--chromeless` = the manifest asked for `decorations: false`, so there are NO
+   traffic lights over the top-left corner and the 84px macOS inset above would
+   just be wasted space. Reset it (and the taller bar) — this rule has to carry
+   the same `.tauri.platform-macos` prefix to out-specify it. Both themes get
+   their colours from the tokens above, so nothing here is theme-specific. */
+.tauri.platform-macos .app-runtime-shell--chromeless .app-runtime-titlebar {
+    padding-left: 12px;
+    height: 32px;
+}
+
+/* Empty filler that turns the titlebar's blank space into a window-drag handle.
+   🔴 Tauri's drag region matches the EVENT TARGET's own attribute — it does not
+   walk ancestors — so the attribute on the container alone never covers a click
+   that lands on the icon or the title. The non-interactive elements (container,
+   icon, title, this filler) each carry data-tauri-drag-region; the buttons
+   deliberately don't, so they stay clickable. Mirrors
+   .create-preview-titlebar-drag / .kanban-titlebar-drag. */
+.app-runtime-titlebar-drag {
+    flex: 1 1 auto;
+    align-self: stretch;
+    min-width: 0;
+}
+
+.app-runtime-icon {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    object-fit: cover;
+    pointer-events: none;
+}
+
+.app-runtime-title {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.app-runtime-close {
+    width: 24px;
+    height: 24px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 120ms;
+}
+
+.app-runtime-close:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+/* In-app "Check for updates" button (shown for Store-installed apps — those
+   with a sourceRepoUrl). A subtle secondary button, matching the Library's
+   apps-btn. */
+.app-runtime-check {
+    height: 24px;
+    padding: 0 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 550;
+    cursor: pointer;
+    transition: background 120ms, border-color 120ms;
+}
+
+.app-runtime-check:hover {
+    background: var(--surface-2);
+}
+
+.app-runtime-check:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+/* In-app update button (shown when the repo's app.json version / latest
+   release differs from the installed version). */
+.app-runtime-update {
+    height: 24px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 6px;
+    background: var(--accent, #3b82f6);
+    /* --accent flips light↔dark; --accent-fg is its paired text color.
+       NEVER hardcode #fff on an accent surface — it vanishes in dark mode. */
+    color: var(--accent-fg, #fff);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 120ms;
+}
+
+.app-runtime-update:hover {
+    opacity: 0.9;
+}
+
+.app-runtime-update:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+/* The Remix button — the per-app entry point to the right-side remix agent.
+   Outlined rather than filled so it reads as a secondary action beside Update. */
+.app-runtime-remix {
+    height: 24px;
+    padding: 0 10px;
+    border: 1px solid var(--border-strong, var(--border));
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 120ms;
+}
+
+.app-runtime-remix:hover:not(:disabled) {
+    background: var(--surface-2, rgba(0, 0, 0, 0.06));
+}
+
+.app-runtime-remix {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.app-runtime-remix:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+/* The drawer is open: the button reads as pressed (a click closes it). */
+.app-runtime-remix.is-open {
+    background: var(--surface-3, var(--surface-2));
+    border-color: var(--focus-border, var(--border-strong));
+}
+
+/* A remix exists for this app — the dot marks it at a glance. */
+.app-runtime-remix__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--green);
+}
+
+/* The "quit & reopen" notice shown after an in-place update. */
+.app-runtime-update-notice {
+    flex-shrink: 0;
+    /* Above the Remix live-preview layer (App.tsx .remix-live-layer, z 110),
+       which starts right under the titlebar — a notice must never hide
+       behind the preview. */
+    position: relative;
+    z-index: 111;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--border);
+    background: color-mix(in srgb, var(--accent, #3b82f6) 10%, transparent);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text);
+}
+
+.app-runtime-update-notice--error {
+    background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+.app-runtime-update-notice__text {
+    flex: 1 1 auto;
+    min-width: 0;
+    line-height: 1.45;
+}
+
+.app-runtime-update-notice__dismiss {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.app-runtime-update-notice__dismiss:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+/* The transient "up to date" / "couldn't check" notice after a manual check. */
+.app-runtime-check-notice {
+    flex-shrink: 0;
+    position: relative;
+    z-index: 111; /* above the Remix live-preview layer, like the update notice */
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+}
+
+.app-runtime-container {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    overflow: hidden;
+}
+
+/* 🔴 A window-drag surface INSIDE the app's own frame. The iframe swallows every
+   pointer event (the host cannot see a mousedown on the app's own header, and a
+   sandboxed frame cannot carry data-tauri-drag-region), so a full-bleed app had
+   no way to move the window except the host titlebar above it. This 6px rail
+   floats over the very top edge of the frame and extends the drag zone into it.
+   Deliberately thin: it DOES eat clicks in the app's top 6px, which is why it is
+   a hairline-thin rail and not the comfortable 24px strip a built-in section
+   gets. A real in-frame drag region needs a bridge hook — see the note in
+   AppRuntimeView.tsx. */
+.app-runtime-drag-rail {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 6px;
+    z-index: 5;
+    background: transparent;
+}
+
+.app-runtime-iframe {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: none;
+    /* Was hardcoded #fff — a white flash on every launch in dark mode, and a
+       white band behind an app whose own body is transparent. */
+    background: var(--bg);
+}
+
+/* Drag-and-drop overlay */
+.app-drop-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--accent, #3b82f6) 10%, transparent);
+    backdrop-filter: blur(1px);
+    pointer-events: none;
+}
+
+.app-drop-message {
+    padding: 14px 24px;
+    border-radius: 12px;
+    background: var(--elevated);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow);
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text);
+}

@@ -1,0 +1,251 @@
+name: Publish to public release channel
+
+# Mirrors each ChatOSS release to the PUBLIC releases repo
+# (pagecow/chat-oss-releases) and refreshes the two manifests the app reads:
+#   • latest.json  — legacy check (pre-0.4.2 apps: shows an Update button that
+#                    opens the release page in a browser).
+#   • updater.json — Tauri v2 updater manifest (0.4.2+ apps: real in-app
+#                    self-update). Top-level `version` + a per-platform
+#                    `platforms` map of {signature, url}. The `signature` is the
+#                    detached minisign `.sig` produced by the signed build; the
+#                    app verifies it against plugins.updater.pubkey before
+#                    installing. See RELEASE.md.
+#
+# The source repo is private, so its own GitHub Releases aren't visible to
+# installed copies of the app — this public repo is the channel end users poll.
+#
+# Trigger: a release is PUBLISHED in this (private) repo. release.yml builds
+# Windows + Linux in CI (now signed → each installer gets a .sig) and leaves the
+# release a DRAFT; macOS is built + signed/notarized LOCALLY, and its DMG +
+# ChatOSS.app.tar.gz + ChatOSS.app.tar.gz.sig are attached via `gh release
+# upload`; THEN the release is published, firing this workflow — so we mirror
+# Mac + Windows + Linux together, never a Mac-less release.
+#
+# Tokens:
+#   • The built-in GITHUB_TOKEN reads THIS repo's release assets (the source).
+#   • RELEASES_REPO_TOKEN (owner-provided secret) does the cross-repo writes —
+#     a fine-grained PAT with `Contents: write` (+ releases) on
+#     pagecow/chat-oss-releases, or a classic PAT with `repo`. The built-in
+#     token cannot write cross-repo. Add it in repo Settings → Secrets.
+
+on:
+  release:
+    types: [published]
+  # Manual/fallback trigger. A release created by tauri-action (with the default
+  # GITHUB_TOKEN) does NOT reliably fire `release: published` when you publish it
+  # — GitHub suppresses it — so the auto-mirror can silently no-op. This lets you
+  # mirror a tag on demand (also handy to re-run a failed mirror):
+  #   gh workflow run publish-releases.yml -f tag=v0.4.3
+  #
+  # ⚠️ BUT: publishing via `gh release edit --draft=false` (a user PAT, not
+  # tauri-action's token) DOES fire `release: published` — so a belt-and-
+  # suspenders manual dispatch can RACE the auto run. That exact race corrupted
+  # the v0.5.0 mirror (two runs uploading the same assets → HTTP 404 mid-upload,
+  # partial release). The concurrency group below serializes them; the second
+  # run re-uploads with --clobber, so a double-fire is now harmless.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to mirror to the public channel (e.g. v0.4.3)"
+        required: true
+
+permissions:
+  contents: read # read this (source) repo's release assets
+
+# One mirror at a time per tag: a manual dispatch and the release-published
+# auto-trigger queue behind each other instead of corrupting the upload.
+concurrency:
+  group: publish-releases-${{ github.event.inputs.tag || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      SOURCE_REPO: ${{ github.repository }}
+      PUBLIC_REPO: pagecow/chat-oss-releases
+      TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
+      # Read the private source release with the built-in token…
+      SOURCE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # …write to the public channel with the owner-provided cross-repo PAT.
+      PUBLIC_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+      # NOTE: job-level env can't use the `runner` context (only github/secrets/
+      # etc.), so use github.workspace — using runner.temp here made GitHub reject
+      # the whole workflow file (a failed 0-job run on every push).
+      ASSET_DIR: ${{ github.workspace }}/assets
+    steps:
+      - name: Require the cross-repo token
+        run: |
+          if [ -z "${PUBLIC_TOKEN:-}" ]; then
+            echo "::error::RELEASES_REPO_TOKEN is not set on ${SOURCE_REPO}. Add a fine-grained PAT with Contents:write on ${PUBLIC_REPO} (Settings → Secrets and variables → Actions). See RELEASE.md — nothing can be mirrored without it."
+            exit 1
+          fi
+
+      - name: Mirror release assets to the public channel
+        env:
+          RELEASE_NOTES: ${{ github.event.release.body }}
+        run: |
+          set -euo pipefail
+          echo "Mirroring $TAG from $SOURCE_REPO to $PUBLIC_REPO"
+          # On workflow_dispatch there's no release event payload — pull notes
+          # from the source release instead.
+          if [ -z "${RELEASE_NOTES:-}" ]; then
+            RELEASE_NOTES="$(GH_TOKEN="$SOURCE_TOKEN" gh release view "$TAG" -R "$SOURCE_REPO" --json body --jq '.body // ""' || true)"
+          fi
+          mkdir -p "$ASSET_DIR"
+
+          # Download EVERY asset from the private release (installers + .sig files)
+          # with the built-in token (has read on this repo).
+          GH_TOKEN="$SOURCE_TOKEN" gh release download "$TAG" -R "$SOURCE_REPO" -D "$ASSET_DIR" --clobber
+
+          # 🔴 Size sanity gate. A minisign-SIGNED 29-byte "ChatOSS.app.tar.gz"
+          # (an empty gzip — built from a stale target dir, signed blind) shipped
+          # in v1.7.3 on 2026-08-06: the updater verified the signature, extracted
+          # an empty tar, and DESTROYED every macOS install that updated. Refuse
+          # to mirror any installer-class artifact that is implausibly small —
+          # signatures and manifests are the only legitimately tiny assets.
+          for f in "$ASSET_DIR"/*; do
+            name="$(basename "$f")"
+            case "$name" in
+              *.sig|*.json) continue ;;
+            esac
+            size="$(wc -c < "$f" | tr -d ' ')"
+            if [ "$size" -lt 1000000 ]; then
+              echo "::error::Asset $name is only $size bytes — that is a stub, not an installer. Refusing to mirror."
+              exit 1
+            fi
+          done
+
+          # Create the public release if it doesn't exist yet, then (re)upload all
+          # assets — cross-repo, so with the PUBLIC token.
+          if ! GH_TOKEN="$PUBLIC_TOKEN" gh release view "$TAG" -R "$PUBLIC_REPO" >/dev/null 2>&1; then
+            GH_TOKEN="$PUBLIC_TOKEN" gh release create "$TAG" -R "$PUBLIC_REPO" \
+              --title "ChatOSS $TAG" --notes "$RELEASE_NOTES"
+          fi
+          shopt -s nullglob
+          files=("$ASSET_DIR"/*)
+          if [ "${#files[@]}" -gt 0 ]; then
+            GH_TOKEN="$PUBLIC_TOKEN" gh release upload "$TAG" "${files[@]}" -R "$PUBLIC_REPO" --clobber
+          fi
+          echo "Mirrored ${#files[@]} asset(s)."
+
+      - name: Publish latest.json + updater.json manifests
+        env:
+          PUBLISHED_AT: ${{ github.event.release.published_at }}
+          RELEASE_NOTES: ${{ github.event.release.body }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          # On workflow_dispatch the release event payload is empty — pull these
+          # from the source release instead.
+          if [ -z "${PUBLISHED_AT:-}" ]; then
+            PUBLISHED_AT="$(GH_TOKEN="$SOURCE_TOKEN" gh release view "$TAG" -R "$SOURCE_REPO" --json publishedAt --jq '.publishedAt // ""' || true)"
+          fi
+          if [ -z "${RELEASE_NOTES:-}" ]; then
+            RELEASE_NOTES="$(GH_TOKEN="$SOURCE_TOKEN" gh release view "$TAG" -R "$SOURCE_REPO" --json body --jq '.body // ""' || true)"
+          fi
+
+          # Create/update a file at the public repo root via the contents API.
+          put_public_file() {
+            local path="$1" body="$2" msg="$3" sha content
+            sha="$(GH_TOKEN="$PUBLIC_TOKEN" gh api "repos/$PUBLIC_REPO/contents/$path" --jq '.sha' 2>/dev/null || echo '')"
+            content="$(printf '%s' "$body" | base64 | tr -d '\n')"
+            if [ -n "$sha" ]; then
+              GH_TOKEN="$PUBLIC_TOKEN" gh api "repos/$PUBLIC_REPO/contents/$path" -X PUT \
+                -f message="$msg" -f content="$content" -f sha="$sha" >/dev/null
+            else
+              GH_TOKEN="$PUBLIC_TOKEN" gh api "repos/$PUBLIC_REPO/contents/$path" -X PUT \
+                -f message="$msg" -f content="$content" >/dev/null
+            fi
+          }
+
+          # ── latest.json — legacy check (points at the release page) ──────────
+          LATEST=$(jq -n \
+            --arg v "$VERSION" \
+            --arg u "https://github.com/$PUBLIC_REPO/releases/latest" \
+            --arg n "https://github.com/$PUBLIC_REPO/releases/tag/$TAG" \
+            --arg p "$PUBLISHED_AT" \
+            '{version:$v, downloadUrl:$u, releaseNotesUrl:$n, publishedAt:$p}')
+          put_public_file latest.json "$LATEST" "Update latest.json for $TAG"
+          echo "latest.json -> $VERSION"
+
+          # ── updater.json — Tauri updater manifest (per-platform url+signature) ─
+          # Match each platform's updater artifact to its detached .sig (both were
+          # downloaded to $ASSET_DIR in the mirror step). macOS arch is detected
+          # from the Mach-O binary inside the .app.tar.gz:
+          #   • a UNIVERSAL binary (built with --target universal-apple-darwin)
+          #     contains BOTH arm64 + x86_64 → the single tarball is registered
+          #     under BOTH darwin-aarch64 and darwin-x86_64 (same url + signature),
+          #     so Intel AND Apple Silicon Macs both self-update from one artifact.
+          #   • a single-arch build registers only its own key (legacy fallback).
+          # This is NOT hardcoded — the universal check inspects the actual Mach-O,
+          # so a future single-arch build still works without editing this file.
+          PLATFORMS='{}'
+          add_platform() {
+            local key="$1" glob="$2" file sig
+            file="$( (cd "$ASSET_DIR" && ls $glob) 2>/dev/null | head -1 || true)"
+            [ -z "$file" ] && return 0
+            sig="$ASSET_DIR/$file.sig"
+            if [ ! -f "$sig" ]; then
+              echo "::warning::updater artifact $file has no .sig — skipping $key (was the build signed with TAURI_SIGNING_PRIVATE_KEY?)"
+              return 0
+            fi
+            PLATFORMS="$(printf '%s' "$PLATFORMS" | jq \
+              --arg k "$key" \
+              --arg s "$(cat "$sig")" \
+              --arg u "https://github.com/$PUBLIC_REPO/releases/download/$TAG/$file" \
+              '. + {($k): {signature:$s, url:$u}}')"
+          }
+
+          # Detect the macOS arch(es) from the .app.tar.gz's Mach-O main binary so
+          # the manifest platform key(s) match what was actually built. A universal
+          # build reports BOTH arm64 + x86_64 → register both keys (one tarball,
+          # same url + sig). A single-arch build reports one → register just it.
+          # The pipeline is pipefail-safe: grep returning no matches (exit 1) must
+          # NOT abort the script under `set -euo pipefail` — we append `|| true`
+          # and guard the whole assignment.
+          MACOS_TARGZ="$( (cd "$ASSET_DIR" && ls *.app.tar.gz) 2>/dev/null | head -1 || true)"
+          if [ -n "$MACOS_TARGZ" ] && [ -f "$ASSET_DIR/$MACOS_TARGZ.sig" ]; then
+            MACOS_ARCHES="$( { tar xzf "$ASSET_DIR/$MACOS_TARGZ" -O '*/Contents/MacOS/*' 2>/dev/null | file - | grep -o -E 'x86_64|arm64' | sort -u | tr '\n' ',' | sed 's/,$//'; } || true )"
+            case "$MACOS_ARCHES" in
+              *arm64*,*x86_64*|*x86_64*,*arm64*)
+                echo "Detected UNIVERSAL macOS updater build (arches=$MACOS_ARCHES) — registering both darwin-aarch64 + darwin-x86_64."
+                add_platform "darwin-aarch64"  "*.app.tar.gz"
+                add_platform "darwin-x86_64"   "*.app.tar.gz"
+                ;;
+              arm64)
+                echo "Detected Apple Silicon macOS updater build (arch=arm64) — registering darwin-aarch64 only."
+                add_platform "darwin-aarch64"  "*.app.tar.gz"
+                ;;
+              x86_64)
+                echo "Detected Intel macOS updater build (arch=x86_64) — registering darwin-x86_64 only."
+                add_platform "darwin-x86_64"   "*.app.tar.gz"
+                ;;
+              *)
+                # Fallback: assume universal (the current release standard) if
+                # detection fails, so both Mac arches keep self-updating. This is
+                # safer than dropping Mac from the manifest entirely.
+                echo "::warning::Could not detect macOS arch from $MACOS_TARGZ (got '$MACOS_ARCHES') — defaulting to universal (darwin-aarch64 + darwin-x86_64)."
+                add_platform "darwin-aarch64"  "*.app.tar.gz"
+                add_platform "darwin-x86_64"   "*.app.tar.gz"
+                ;;
+            esac
+          else
+            echo "::warning::No .app.tar.gz (+ .sig) attached to $TAG — macOS will have no updater entry (Intel + Apple Silicon Macs won't self-update)."
+          fi
+          add_platform "windows-x86_64" "*-setup.exe"
+          add_platform "linux-x86_64"   "*.AppImage"
+
+          if [ "$(printf '%s' "$PLATFORMS" | jq 'length')" -eq 0 ]; then
+            echo "::warning::No signed updater artifacts (.sig) for $TAG — updater.json NOT updated. In-app self-update stays on the previous version until a signed release ships (set TAURI_SIGNING_PRIVATE_KEY in release.yml + attach the macOS .app.tar.gz + .sig locally)."
+            exit 0
+          fi
+
+          UPDATER=$(jq -n \
+            --arg v "$VERSION" \
+            --arg notes "$RELEASE_NOTES" \
+            --arg date "$PUBLISHED_AT" \
+            --argjson platforms "$PLATFORMS" \
+            '{version:$v, notes:$notes, pub_date:$date, platforms:$platforms}')
+          put_public_file updater.json "$UPDATER" "Update updater.json for $TAG"
+          echo "updater.json -> $VERSION ($(printf '%s' "$PLATFORMS" | jq -r 'keys | join(", ")'))"

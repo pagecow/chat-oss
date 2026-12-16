@@ -1,0 +1,22 @@
+<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>FLIP scroll-flash repro</title>
+    <style>
+        html, body { margin: 0; height: 100%; overflow: hidden; }
+        /* Mirrors src/code/code.css: .code-sidebar (overflow:hidden) and
+           nav.code-projects (overflow-y:auto) — the REAL scroll topology. */
+        .code-sidebar {
+            display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+        }
+        .code-pinned-list { display: flex; flex-direction: column; }
+        nav.code-projects { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+        .conversation-row { height: 44px; box-sizing: border-box; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+</body>
+</html>

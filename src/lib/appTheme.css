@@ -1,0 +1,247 @@
+/* ChatOSS app theme tokens — v3.
+   ============================================================================
+   Injected as <style data-chatoss-theme> into EVERY .aip app frame, on both
+   load paths (appRuntime.ts's srcdoc assembly and src-tauri/src/aip.rs's
+   include_str! for aip://). It is the FIRST layer of the app style contract:
+
+       appTheme.css  (tokens)  →  appUi.css  (components)  →  the app's own CSS
+
+   🔴 THE VALUES BELOW ARE COPIED OUT OF src/App.css's :root — they are not a
+   "similar" palette, they ARE the host's palette. A .aip app painted with
+   these tokens is pixel-identical in colour to a built-in ChatOSS section.
+   When you change a token in App.css, change it here too.
+
+   🔴 THEMING CONTRACT — how an app frame learns the host's theme.
+   This sheet is LIGHT-FIRST (AGENTS.md rule 3: "default UIs to light mode").
+   Three cascading layers, in this order:
+     1. `:root, [data-theme="light"]`  — the light palette, the default.
+     2. `@media (prefers-color-scheme: dark) :root:not([data-theme="light"])`
+        — the OS preference, used ONLY when nothing has stamped a theme. The
+        `:not([data-theme="light"])` guard is load-bearing: without it a host
+        in explicit LIGHT mode on a dark-mode OS still rendered every app dark
+        (the confirmed bug this file's v1 shipped, because v1 switched on
+        prefers-color-scheme alone and nothing ever stamped data-theme).
+     3. `[data-theme="dark"]` — an explicit stamp always wins, in BOTH
+        directions.
+   The host stamps `data-theme` on the app document's root element and keeps it
+   in sync when the user changes theme — see APP_THEME_SYNC_SCRIPT in
+   lib/appRuntime.ts and the `{ __chatoss:'v1', theme }` message it listens for.
+
+   🔴 AN APP MUST NEVER redefine these tokens on `:root`, and must NEVER use
+   `prefers-color-scheme` in its own stylesheet. Both break theme sync: the
+   host's stamp cannot reach a `:root` the app has overridden, and a media
+   query cannot see the host's explicit choice. Every app in the sibling
+   chat-oss-aip-apps repo had to be repaired for exactly that. If an app needs
+   a colour the tokens don't have, derive it (`color-mix(in srgb, var(--accent)
+   14%, transparent)`) instead of hardcoding a hex.
+
+   🔴 Every token below is defined in BOTH the light and the dark block, with
+   the same names in the same order. src/lib/appTheme.test.ts asserts that
+   (and that appUi.css never references a token that doesn't exist here) —
+   a component styled with a missing token is the bug the Connect .aip shipped.
+
+   Note for app authors upgrading from v1: `--accent` was a generic blue; it is
+   now the HOST's accent (near-black in light, near-white in dark, paired with
+   `--accent-fg`). That is what makes an app read as part of ChatOSS. Use
+   `--blue` if you specifically want a blue. */
+
+:root,
+[data-theme='light'] {
+    color-scheme: light;
+
+    /* Surfaces, from the page backdrop up to a floating card.
+       NOTE --bg, --bg-sidebar, --surface and --elevated are ALL #ffffff in
+       light: ChatOSS separates panes with hairlines, not with grey fills. The
+       only greys are --surface-2 (hover / resting control) and --surface-3
+       (pressed / disabled). */
+    --bg: #ffffff;
+    --bg-sidebar: #ffffff;
+    --surface: #ffffff;
+    --surface-2: #ececec;
+    --surface-3: #e0e0e0;
+    --elevated: #ffffff;
+    --code-bg: #f3f3f4;
+    --overlay: rgba(0, 0, 0, 0.45);
+
+    /* Hairlines. --border for normal chrome, --border-strong on hover/emphasis
+       and on the composer card. Both are alpha-on-nothing, never a solid grey. */
+    --border: rgba(0, 0, 0, 0.1);
+    --border-strong: rgba(0, 0, 0, 0.16);
+
+    /* Text, brightest → faintest. --text titles, --text-2 body/controls,
+       --muted secondary prose, --faint placeholders and status lines. */
+    --text: #1a1a1a;
+    --text-2: #4d4d4d;
+    --muted: #767676;
+    --faint: #9b9b9b;
+
+    /* The primary action colour. --accent-fg is its PAIRED text colour;
+       never hardcode #fff on an --accent surface (it vanishes in dark). */
+    --accent: #1a1a1a;
+    --accent-fg: #ffffff;
+    --accent-soft: rgba(26, 26, 26, 0.06);
+    --link: #0969da;
+
+    /* Semantic status colours. Used as TINTS (color-mix ~12-14% behind the
+       same hue as text) for badges — never as saturated solid fills. */
+    --danger: #d33a2c;
+    --danger-fg: #ffffff;
+    --danger-soft: rgba(211, 58, 44, 0.1);
+    --green: #15a05a;
+    --amber: #b7791f;
+    --blue: #2f6fed;
+    --purple: #7638d6;
+    --fire: #db4d2c;
+
+    /* Unfilled track of the context-window gauge under the composer. */
+    --token-track: rgba(0, 0, 0, 0.12);
+
+    /* Keyboard focus. Draw BOTH: border-color + a 3px ring. */
+    --focus-ring: rgba(0, 0, 0, 0.06);
+    --focus-border: rgba(0, 0, 0, 0.28);
+
+    /* Elevation. --shadow for modals/popovers, --shadow-sm for the composer
+       card and resting cards, --shadow-raise for the *selected* item of a
+       segmented control (it lifts off the grey track). */
+    --shadow: 0 16px 44px rgba(0, 0, 0, 0.16);
+    --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.05);
+    --shadow-raise: 0 1px 2px rgba(0, 0, 0, 0.08);
+
+    --scrollbar: rgba(0, 0, 0, 0.18);
+    --scrollbar-hover: rgba(0, 0, 0, 0.32);
+
+    /* Geometry. --radius-xl is the composer card; --radius-lg cards/modals;
+       --radius rows and inputs; --radius-sm buttons and segmented items.
+       The three widths are the host's own layout constants: the sidebar track,
+       the right inspector track, and the reading width the transcript, the
+       composer and its status row all share. Repeated verbatim in the dark
+       block so the two token sets stay identical (appTheme.test.ts). */
+    --radius: 10px;
+    --radius-sm: 7px;
+    --radius-lg: 14px;
+    --radius-xl: 18px;
+    --sidebar-w: 300px;
+    --aside-w: 320px;
+    --content-w: 760px;
+    --sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, system-ui, sans-serif;
+    --mono: 'SF Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* The OS preference — only when the host has NOT stamped a theme. */
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) {
+        color-scheme: dark;
+
+        --bg: #0d0d0d;
+        --bg-sidebar: #0d0d0d;
+        --surface: #1a1a1a;
+        --surface-2: #232323;
+        --surface-3: #2c2c2c;
+        --elevated: #1f1f1f;
+        --code-bg: #161616;
+        --overlay: rgba(0, 0, 0, 0.6);
+
+        --border: rgba(255, 255, 255, 0.08);
+        --border-strong: rgba(255, 255, 255, 0.14);
+
+        --text: #ededed;
+        --text-2: #a9a9a9;
+        --muted: #757575;
+        --faint: #565656;
+
+        --accent: #ededed;
+        --accent-fg: #111111;
+        --accent-soft: rgba(237, 237, 237, 0.08);
+        --link: #79b8ff;
+
+        --danger: #f0625a;
+        --danger-fg: #1a1a1a;
+        --danger-soft: rgba(240, 98, 90, 0.14);
+        --green: #3ac06a;
+        --amber: #e0a64b;
+        --blue: #5b8df5;
+        --purple: #a98ff0;
+        --fire: #f06a4d;
+
+        --token-track: rgba(255, 255, 255, 0.14);
+
+        --focus-ring: rgba(255, 255, 255, 0.04);
+        --focus-border: rgba(255, 255, 255, 0.24);
+
+        --shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+        --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
+        --shadow-raise: 0 1px 2px rgba(0, 0, 0, 0.4);
+
+        --scrollbar: rgba(255, 255, 255, 0.12);
+        --scrollbar-hover: rgba(255, 255, 255, 0.2);
+
+        --radius: 10px;
+        --radius-sm: 7px;
+        --radius-lg: 14px;
+        --radius-xl: 18px;
+        --sidebar-w: 300px;
+        --aside-w: 320px;
+        --content-w: 760px;
+        --sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, system-ui, sans-serif;
+        --mono: 'SF Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+}
+
+/* An explicit stamp from the host always wins (this is what fixes light-mode
+   ChatOSS on a dark-mode OS, and dark-mode ChatOSS on a light-mode OS). */
+[data-theme='dark'] {
+    color-scheme: dark;
+
+    --bg: #0d0d0d;
+    --bg-sidebar: #0d0d0d;
+    --surface: #1a1a1a;
+    --surface-2: #232323;
+    --surface-3: #2c2c2c;
+    --elevated: #1f1f1f;
+    --code-bg: #161616;
+    --overlay: rgba(0, 0, 0, 0.6);
+
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.14);
+
+    --text: #ededed;
+    --text-2: #a9a9a9;
+    --muted: #757575;
+    --faint: #565656;
+
+    --accent: #ededed;
+    --accent-fg: #111111;
+    --accent-soft: rgba(237, 237, 237, 0.08);
+    --link: #79b8ff;
+
+    --danger: #f0625a;
+    --danger-fg: #1a1a1a;
+    --danger-soft: rgba(240, 98, 90, 0.14);
+    --green: #3ac06a;
+    --amber: #e0a64b;
+    --blue: #5b8df5;
+    --purple: #a98ff0;
+    --fire: #f06a4d;
+
+    --token-track: rgba(255, 255, 255, 0.14);
+
+    --focus-ring: rgba(255, 255, 255, 0.04);
+    --focus-border: rgba(255, 255, 255, 0.24);
+
+    --shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+    --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
+    --shadow-raise: 0 1px 2px rgba(0, 0, 0, 0.4);
+
+    --scrollbar: rgba(255, 255, 255, 0.12);
+    --scrollbar-hover: rgba(255, 255, 255, 0.2);
+
+    --radius: 10px;
+    --radius-sm: 7px;
+    --radius-lg: 14px;
+    --radius-xl: 18px;
+    --sidebar-w: 300px;
+    --aside-w: 320px;
+    --content-w: 760px;
+    --sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, system-ui, sans-serif;
+    --mono: 'SF Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}

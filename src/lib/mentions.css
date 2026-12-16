@@ -1,0 +1,312 @@
+/* @project mention autocomplete + attached-board chips for the main composer.
+   Styled with the shared theme variables so light/dark both work. */
+
+/* Anchors the autocomplete popover above the textarea. */
+.composer-input-wrap {
+    position: relative;
+}
+
+/* Label at the top of the autocomplete clarifying what the list contains. */
+.mention-popover-header {
+    padding: 4px 10px 6px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+.mention-popover {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 0;
+    width: min(360px, 100%);
+    max-height: 248px;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px;
+    border: 1px solid var(--border-strong);
+    border-radius: 14px;
+    background: var(--elevated);
+    box-shadow: var(--shadow);
+    z-index: 40;
+    animation: popover-in 120ms ease;
+}
+
+/* Flip below the trigger when there isn't room above (e.g. trigger near top of screen). */
+.mention-popover.drop-down {
+    top: calc(100% + 8px);
+    bottom: auto;
+    animation: popover-in-down 120ms ease;
+}
+
+.mention-row {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+}
+
+.mention-row:hover,
+.mention-row.active {
+    background: var(--surface-2);
+}
+
+.mention-row-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+}
+
+.mention-row-meta {
+    color: var(--muted);
+    font-size: 11px;
+    font-family: var(--mono);
+}
+
+.mention-empty {
+    padding: 9px 10px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+/* Slash-command palette (Code composer): type "/" to switch Agent/Plan/Ask. Reuses the
+   mention popover; the second line is a prose description, not a path, so drop the mono. */
+.slash-popover {
+    width: min(320px, 100%);
+}
+
+.slash-popover .mention-row-meta {
+    font-family: inherit;
+    white-space: normal;
+}
+
+/* Thin rule separating the board list from the "Add a file" action. */
+.mention-popover-divider {
+    height: 1px;
+    margin: 4px 4px;
+    background: var(--border);
+}
+
+/* The pinned "Add a file from your computer…" action — a horizontal row with an
+   icon, unlike the stacked board rows above it. */
+.mention-row-action {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+}
+
+.mention-row-action-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    color: var(--blue);
+}
+
+.mention-row-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    color: var(--muted);
+    margin-right: 6px;
+}
+
+/* Removable chips above the input listing the attached boards. */
+.mention-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 2px 2px 6px;
+}
+
+.mention-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    height: 26px;
+    padding: 0 6px 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--blue) 12%, var(--surface));
+    color: var(--text);
+    font-size: 12px;
+}
+
+.mention-chip-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mention-chip-at {
+    color: var(--blue);
+    font-family: var(--mono);
+}
+
+/* File chips reuse the board-chip shell but swap the "@" for a paperclip and a
+   slightly different tint so the two kinds of context read as distinct. */
+.mention-chip.is-file {
+    background: color-mix(in srgb, var(--text) 6%, var(--surface));
+}
+
+.mention-chip.is-project {
+    background: color-mix(in srgb, var(--accent, #4f8cff) 14%, var(--surface));
+}
+
+.mention-chip-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    color: var(--muted);
+}
+
+.mention-chip-remove {
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1;
+}
+
+.mention-chip-remove:hover {
+    background: var(--surface-3);
+    color: var(--text);
+}
+
+/* ── "+" popover drill-down (shared by the Code + Kanban composers) ──────────
+   The popover's root menu lists categories (file / board / project); picking a
+   category with a chevron drills into a searchable list. These styles live in the
+   shared mentions.css so BOTH the Code pane (which also has them in code.css) and
+   the Kanban pane render the drill-down identically. */
+.mention-popover-plus {
+    width: min(320px, 100%);
+    max-height: 340px;
+}
+
+.plus-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.mention-row-drill {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    padding-right: 8px;
+}
+
+.mention-row-drill .mention-row-name {
+    flex: 1 1 auto;
+}
+
+.mention-row-chevron {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    color: var(--muted);
+    margin-left: auto;
+}
+
+.plus-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    /* The popover caps its height (max-height 340px) and is a flex column, so this
+       list gets shrunk to fit. `min-height: 0` lets it shrink below its content
+       height and `overflow-y: auto` then scrolls the rows within its own bounds —
+       otherwise the rows below the fold are clipped by overflow:hidden and are
+       unreachable (no scrollbar appears on the popover either). */
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.plus-list-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 6px 8px;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.plus-back {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.plus-back:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.plus-search {
+    margin: 2px 4px 6px;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+}
+
+.plus-search::placeholder {
+    color: var(--muted);
+}
+
+.mention-row-project {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+}
+
+.mention-row-project .mention-row-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    color: var(--muted);
+}
+
+.mention-row-project .mention-row-body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.mention-row-project .mention-row-name,
+.mention-row-project .mention-row-meta {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}

@@ -1,0 +1,39 @@
+{
+  "format": "chatoss-cli-boot-stream-v1",
+  "cli": "codex",
+  "cliVersion": "codex-cli 0.149.1",
+  "variant": "trust-dialog",
+  "capturedAt": "2026-09-02T17:21:43Z",
+  "captureDurationMs": 30462,
+  "cols": 120,
+  "rows": 34,
+  "command": "/Users/example-user/.local/bin/codex",
+  "cwd": "/var/folders/gt/mzyfvqw551j5fq700y8tdf9r0000gn/T/chatoss-capture-codex-zkhb6fmc",
+  "shell": null,
+  "authPresent": false,
+  "exitCode": null,
+  "queryRepliesSent": 0,
+  "notes": "CLI run in a FRESH untrusted directory to capture the folder-trust dialog path \u2014 whatever the CLI actually shows first there (e.g. codex 0.149.1 shows its update banner before the trust prompt).",
+  "chunks": [
+    {
+      "b64": "G1s/MjAwNGg=",
+      "tMs": 14
+    },
+    {
+      "b64": "G1s+NDswbRtbPjd1G1s/MTAwNGgbWzZuG10xMDs/G1wbXTExOz8bXBtbP3UbW2M=",
+      "tMs": 14
+    },
+    {
+      "b64": "G1s/MjAyNmgbWzE7MUgbW0o=",
+      "tMs": 131
+    },
+    {
+      "b64": "G1s2OzExMEgbWzBtG1s0OW0bW0sbWzI7MUgbWzFtG1szODs1OzY7NDltICDinKgbWzI7NUjigIobWzM5OzQ5bVVwZGF0ZSBhdmFpbGFibGUhG1syOzI0SBtbMjJtG1sybRtbMm0wLjE0OS4xIC0+IDAuMTUyLjEbWzQ7M0hSZWxlYXNlIG5vdGVzOiAbWzRtG104OztodHRwczovL2dpdGh1Yi5jb20vb3BlbmFpL2NvZGV4L3JlbGVhc2VzL2xhdGVzdAdodHRwczovL2dpdGh1Yi5jb20vb3BlbmFpL2NvZGV4L3JlbGVhc2VzL2xhdGVzdBtdODs7BxtbNjsxSBtbMjRtG1syMm0bWzM4OzU7Njs0OW3igLogMS4gVXBkYXRlIG5vdyAocnVucyBgc2ggLWMgJ2N1cmwgLWZzU0wgaHR0cHM6Ly9jaGF0Z3B0LmNvbS9jb2RleC9pbnN0YWxsLnNoIHwgQ09ERVhfTk9OX0lOVEVSQUNUSVZFPTEgc2gnYCkbWzc7M0gbWzM5OzQ5bTIuG1s3OzZIU2tpcBtbODszSDMuG1s4OzZIU2tpcBtbODsxMUh1bnRpbBtbODsxN0huZXh0G1s4OzIySHZlcnNpb24bWzEwOzNIG1sybVByZXNzIGVudGVyIHRvIGNvbnRpbnVlG1szOW0bWzQ5bRtbMG0bWz8yNWw=",
+      "tMs": 131
+    },
+    {
+      "b64": "G1s/MjAyNmw=",
+      "tMs": 131
+    }
+  ]
+}

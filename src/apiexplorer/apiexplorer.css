@@ -1,0 +1,233 @@
+/* The API Explorer section: sidebar (search + filters + index) | detail.
+   Styled from the app's own tokens so it reads as part of ChatOSS, not as a
+   bolted-on developer tool. */
+
+/* 🔴 The host .app-shell is a 300px + 1fr grid by default (that first column is
+   the Chat sidebar). Every section that owns its whole width must collapse it to
+   ONE column, or the section renders squeezed inside 300px — which is exactly
+   what happened here before this rule existed: the detail pane came out ~20px
+   wide with one character per line. This is the layout half of AGENTS.md's
+   "adding a top-level section" allowlist; missing it is silent. */
+.app-shell.app-shell--apis {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+}
+
+.ax-shell {
+    position: relative;
+    width: 100%;
+    display: grid;
+    grid-template-columns: 320px minmax(0, 1fr);
+    height: 100%;
+    min-height: 0;
+    background: var(--bg);
+    transition: grid-template-columns 180ms ease;
+}
+.ax-shell--collapsed { grid-template-columns: 0 minmax(0, 1fr); }
+.ax-shell--collapsed .ax-sidebar { opacity: 0; pointer-events: none; }
+
+/* ── sidebar ─────────────────────────────────────────────────────────────── */
+.ax-sidebar {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border-right: 1px solid var(--border);
+    overflow: hidden;
+    transition: opacity 140ms ease;
+}
+.ax-sidebar-head { padding: 50px 16px 6px; }
+.ax-title { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
+.ax-blurb { margin: 6px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-2); }
+
+.ax-search {
+    margin: 10px 16px 0;
+    height: 30px;
+    padding: 0 10px;
+    font: inherit;
+    font-size: 12.5px;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    outline: none;
+}
+.ax-search:focus-visible { border-color: var(--accent); }
+
+/* The filter row wraps: five sources do not fit one 320px line, and the last
+   one was clipping off the edge. */
+.ax-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    margin: 10px 16px;
+    padding: 3px;
+    background: var(--surface-2);
+    border-radius: 10px;
+}
+.ax-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: center;
+    padding: 4px 8px;
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-2);
+    background: none;
+    border: none;
+    border-radius: 7px;
+    cursor: pointer;
+}
+.ax-filter:hover { color: var(--text); }
+.ax-filter.is-active {
+    color: var(--text);
+    background: var(--surface);
+    box-shadow: var(--shadow-raise, 0 1px 2px rgba(0, 0, 0, 0.12));
+}
+.ax-filter-count { font-size: 10.5px; font-weight: 500; color: var(--faint); font-variant-numeric: tabular-nums; }
+
+.ax-list { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 10px; }
+.ax-source-label {
+    padding: 14px 16px 4px;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--faint);
+}
+.ax-group-label { padding: 8px 16px 2px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+
+.ax-row {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    width: 100%;
+    padding: 5px 16px;
+    font: inherit;
+    text-align: left;
+    background: none;
+    border: none;
+    border-left: 2px solid transparent;
+    cursor: pointer;
+}
+.ax-row:hover { background: var(--surface-2); }
+.ax-row.is-selected { background: var(--surface-2); border-left-color: var(--accent); }
+.ax-row-name { font-size: 13px; font-weight: 550; color: var(--text); }
+.ax-row-desc {
+    font-size: 11.5px;
+    color: var(--faint);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ax-sidebar-foot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    color: var(--faint);
+    border-top: 1px solid var(--border);
+}
+.ax-refresh {
+    margin-left: auto;
+    padding: 2px 6px;
+    font-size: 12px;
+    color: var(--text-2);
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    cursor: pointer;
+}
+.ax-refresh:hover { color: var(--text); border-color: var(--border-strong); }
+
+.ax-empty, .ax-error { padding: 18px 16px; font-size: 12.5px; color: var(--text-2); }
+.ax-error { color: var(--danger); }
+
+/* ── detail ──────────────────────────────────────────────────────────────── */
+.ax-detail { min-width: 0; min-height: 0; overflow-y: auto; padding: 50px 28px 40px; }
+.ax-detail-empty { max-width: 46ch; margin: 22vh auto 0; text-align: center; }
+.ax-detail-empty h2 { margin: 0 0 6px; font-size: 22px; font-weight: 650; }
+.ax-detail-empty p { margin: 0; font-size: 13px; color: var(--text-2); }
+
+.ax-detail-head { max-width: 78ch; }
+.ax-detail-eyebrow {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--faint);
+}
+.ax-detail-title { margin: 4px 0 0; font-size: 22px; font-weight: 650; letter-spacing: -0.01em; }
+.ax-signature {
+    display: inline-block;
+    margin-top: 8px;
+    padding: 3px 8px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    color: var(--text-2);
+    background: var(--surface-2);
+    border-radius: 6px;
+    overflow-wrap: anywhere;
+}
+.ax-detail-desc { margin: 10px 0 0; font-size: 13.5px; line-height: 1.55; color: var(--text); }
+
+.ax-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.ax-badge {
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+.ax-badge--ok { color: var(--ok, #0b6b53); background: color-mix(in srgb, var(--ok, #0b6b53) 13%, transparent); }
+.ax-badge--warn { color: var(--warn, #9a5410); background: color-mix(in srgb, var(--warn, #9a5410) 13%, transparent); }
+.ax-badge--cap { color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); }
+
+.ax-facts { width: 100%; max-width: 78ch; margin-top: 20px; border-collapse: collapse; font-size: 12.5px; }
+.ax-facts th, .ax-facts td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+.ax-facts th { width: 34%; font-weight: 500; color: var(--text-2); }
+.ax-facts td { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+
+.ax-snippet-block, .ax-tryit { max-width: 78ch; margin-top: 24px; }
+.ax-snippet-head { display: flex; align-items: center; gap: 10px; }
+.ax-snippet-head h3 { flex: 1; margin: 0; font-size: 13px; font-weight: 650; }
+.ax-snippet {
+    margin: 8px 0 0;
+    padding: 12px 14px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--text);
+    background: var(--code-bg, var(--surface-2));
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow-x: auto;
+    white-space: pre;
+}
+.ax-snippet--error { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
+.ax-tryit-note { margin: 6px 0 0; font-size: 11.5px; color: var(--faint); }
+
+.ax-btn {
+    padding: 4px 10px;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 550;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    cursor: pointer;
+}
+.ax-btn:hover { border-color: var(--border-strong); }
+.ax-btn--primary { color: var(--accent-fg); background: var(--accent); border-color: transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+    .ax-shell, .ax-sidebar { transition: none; }
+}

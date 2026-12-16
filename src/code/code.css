@@ -1,0 +1,5237 @@
+/* ============================================================ Code section
+   Layout for Code mode. Three columns, mirroring the Kanban shell:
+       [ sidebar: folder + file tree ] [ agent chat pane ] [ work area ]
+   The work area is a tabbed panel (Editor / Diff / Terminal). The terminal stays
+   mounted across tab switches (hidden with display:none) so the live PTY shell is
+   never torn down. This file owns the shell grid, the resize handle, the sidebar,
+   the work-area tabs, and the embedded Monaco editor / diff / file-tree styles
+   (CodeEditor.tsx and FileTree.tsx ship no CSS of their own). Light mode is the
+   default; all colors come from the app's CSS variables. */
+
+/* In Code mode the app-shell is a single cell the code-shell fills with its own
+   internal grid (overrides the Chat section's two-column grid). */
+.app-shell.app-shell--code {
+    grid-template-columns: minmax(0, 1fr);
+    /* Constrain the shell's single implicit row to its definite height (viewport −
+       dock). Without this the row is grid-auto-rows:auto and grows to the chat
+       pane's full content height, so .code-shell (height:100%) can't resolve and
+       the composer ends up pushed below the bottom dock with no scroll. */
+    grid-template-rows: minmax(0, 1fr);
+}
+
+.code-shell {
+    position: relative;
+    /* Fill .app-shell (which now leaves room for the bottom dock) rather than the
+       whole viewport. */
+    height: 100%;
+    min-width: 0;
+    display: grid;
+    /* Sidebar | chat (flexes to fill — the biggest pane) | right drawer (file
+       tree + editor/diff/terminal), which is 0-width until opened | BALANCE
+       (0-width when empty).
+
+       🔴 The sidebar owns a REAL track now — it is part of the layout and must
+       never float over the chat. --code-sidebar-w is set inline by CodeSection
+       (0 when collapsed / fullscreen / Worktrees, capped so the chat keeps
+       --code-chat-min at narrow widths).
+
+       🔴 --code-balance-w is the empty mirror of the sidebar on the right, set to
+       the SAME width while the drawer is closed. It is what keeps the chat
+       column symmetric about the window's center — so the centered chat sits
+       over the bottom dock whether or not anything is open on the right ("as if
+       something is to the right of it"). Opening the drawer drops the balance to
+       0 and the drawer takes that side instead.
+
+       The chat column has a hard minimum (--code-chat-min) so the composer's
+       controls never overlap; the drawer track is minmax(0, …) so it YIELDS to
+       that minimum rather than overflowing the window. CodeSection also caps the
+       drawer width in JS to the same minimum (keep CHAT_MIN there in sync),
+       which keeps the resize handle pinned to the drawer's edge instead of
+       drifting when space is tight. */
+    --code-sidebar-w: 0px;
+    --code-balance-w: 0px;
+    --code-right-w: 0px;
+    --code-chat-min: 440px;
+    /* Width reserved for the floating top-right corner cluster
+       (.code-window-controls-right): "+ New task" + the four view icons. The
+       icons-only width (what the cluster shows while the drawer is open) is what
+       the drawer's tab strip must clear. Both are pinned by
+       src/code/codeToolbar.test.ts against the button geometry. */
+    --code-toolbar-w: 236px;
+    --code-toolbar-icons-w: 124px;
+    grid-template-columns:
+        var(--code-sidebar-w)
+        minmax(var(--code-chat-min), 1fr)
+        minmax(0px, var(--code-right-w))
+        var(--code-balance-w);
+    /* Single bounded row so the columns (sidebar/chat/drawer) fill exactly the
+       shell height — keeps the chat transcript scrollable and the right drawer +
+       terminal-fit measurable rather than growing to content. */
+    grid-template-rows: minmax(0, 1fr);
+    background: var(--bg);
+    transition: grid-template-columns 180ms ease;
+}
+
+/* Right drawer open: give its column the (resizable) width. */
+.code-shell--right-open {
+    --code-right-w: var(--code-right-panel-w, 480px);
+}
+
+/* Full-screen work area: the right panel overlays the entire shell, hiding the
+   sidebar and chat. The file tree collapses to its normal width inside the overlay. */
+.code-shell--fullscreen {
+    grid-template-columns: 0 0 1fr 0;
+}
+
+.code-shell--fullscreen .code-sidebar,
+.code-shell--fullscreen .code-chat-pane,
+.code-shell--fullscreen .code-pane-resize,
+.code-shell--fullscreen .code-window-controls-right,
+.code-shell--fullscreen .window-controls,
+.code-shell--fullscreen .code-task-chips {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.code-shell--fullscreen .code-rightpanel {
+    z-index: 26;
+    grid-column: 1 / -1;
+}
+
+/* The fullscreen right panel itself should not inherit the hidden opacity from
+   the shell's children rule above. */
+.code-shell--fullscreen .code-rightpanel--fullscreen {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+/* The left sidebar is IN FLOW: it owns grid column 1 and can never cover the
+   chat. CodeSection sets --code-sidebar-w (0 when collapsed, so the chat starts
+   at the left edge). Its width comes from the track, so it needs no width of its
+   own — and no shadow/border: it reads as another panel of the shell, matching
+   the Chat section's sidebar. Fullscreen and Worktrees set the track to 0 (they
+   own the whole shell), and Create/Launch drive their own templates. */
+.code-shell .code-sidebar {
+    grid-column: 1;
+}
+
+/* Collapsed (⌘B / the window-controls toggle): the track is already 0px, so the
+   sidebar is simply hidden — never unmounted, so its scroll state survives. */
+.code-shell--sidebar-collapsed .code-sidebar {
+    opacity: 0;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+/* Worktrees management view: the page owns the shell, so the sidebar's track is
+   collapsed by CodeSection (view !== 'chat') — these rules hide it as well,
+   covering the collapsed state, and keep its never-unmounted scroll state. The
+   page is also lifted above the chat track (see WorktreesPage.css
+   .code-shell--worktrees .wt-page { z-index }). */
+.code-shell--worktrees {
+    --code-sidebar-w: 0px;
+    --code-balance-w: 0px;
+}
+
+.code-shell--worktrees .code-sidebar,
+.code-shell--worktrees.code-shell--sidebar-collapsed .code-sidebar {
+    opacity: 0;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+/* Fullscreen: the work area overlays the whole shell, so neither gutter column
+   may take space (the panel is pinned to grid-column 1 / -1). */
+.code-shell--fullscreen {
+    --code-sidebar-w: 0px;
+    --code-balance-w: 0px;
+}
+
+.code-shell--resizing {
+    transition: none;
+}
+
+/* Mode switch (Code ⇄ Create): the shell's grid template changes completely
+   between modes (Code: 0px | centered chat | 0px; Create: 300px | chat |
+   preview), and the base 180ms grid-template-columns transition would animate
+   the new mode sliding in from the left. CodeSection applies this class for
+   exactly the mode-switch render (see handleToggleCreateMode) so the swap
+   lands in a single frame — matching the instant appearance the Code tab
+   already has — while every in-mode grid change (drawer open/close, Create
+   section toggles, preview fullscreen, resize drags) keeps its transition. */
+.code-shell--mode-switching {
+    transition: none;
+}
+
+/* -------------------------------------------------------------- sidebar (left) */
+
+.code-sidebar {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    /* Clear the macOS traffic lights + the floating sidebar toggle, matching the
+       Chat and Kanban sidebars. */
+    padding: 50px 10px 12px;
+    overflow: hidden;
+    background: var(--bg-sidebar);
+    transition: opacity 160ms ease;
+}
+
+.code-sidebar-actions {
+    flex: 0 0 auto;
+}
+
+/* Projects → chats. Each project is an expandable group whose conversations nest
+   beneath it; this list fills the sidebar (the file tree moved to the right drawer). */
+.code-projects {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 2px 0 6px;
+}
+
+.code-project-group {
+    display: flex;
+    flex-direction: column;
+}
+
+.code-project-header {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+}
+
+.code-project-toggle {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    background: transparent;
+    color: var(--faint);
+    cursor: pointer;
+}
+
+.code-project-chevron {
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1;
+    transition: transform 120ms ease;
+}
+
+.code-project-chevron.open {
+    transform: rotate(90deg);
+}
+
+.code-project-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.code-project-name:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.code-project-name--static,
+.code-project-name--static:hover {
+    background: transparent;
+    cursor: default;
+    color: var(--faint);
+}
+
+.code-project-header.is-open-project .code-project-name {
+    color: var(--text);
+}
+
+.code-project-name-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.code-project-count {
+    flex: 0 0 auto;
+    min-width: 16px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: var(--surface-2);
+    color: var(--faint);
+    font-size: 10px;
+    font-weight: 700;
+    text-align: center;
+}
+
+/* "+" button to the right of a project name — starts a new chat in that project
+   (replaces the old conversation-count badge). */
+.code-project-add {
+    flex: 0 0 auto;
+    width: 22px;
+    height: 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--faint);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.code-project-add:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.code-project-chats {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding-left: 18px;
+}
+
+.code-project-empty {
+    padding: 4px 8px 6px;
+    color: var(--faint);
+    font-size: 11px;
+}
+
+/* Paginated "Show more / Show less" footer for a project's conversation list.
+   Replaces the shared ShowAll (all-or-none) control: each "Show more" reveals
+   only BATCH_SIZE more rows, so a project with hundreds of chats never dumps
+   them all into the sidebar at once. The two buttons sit side by side. */
+.code-show-more-less {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 2px 0;
+    padding-right: 4px;
+}
+
+.code-show-btn {
+    flex: 1 1 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--faint);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+}
+
+.code-show-btn:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+/* Projects header: a "Projects" label with the sort/order control on the right.
+   Sits above the scrolling list so it stays put. */
+.code-projects-head {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 6px 4px 2px 8px;
+}
+
+.code-projects-head-title {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--faint);
+}
+
+/* Pinned conversations — a flat list above the project groups (mirrors the Chat
+   sidebar's Pinned section). Rows are not nested under a project, so no indent. */
+.code-pinned {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+}
+
+.code-pinned-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 0 0 4px;
+}
+
+.code-sort {
+    position: relative;
+    flex: 0 0 auto;
+}
+
+.code-sort-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--faint);
+    cursor: pointer;
+}
+
+.code-sort-trigger:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.code-sort-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    z-index: 30;
+    min-width: 168px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--elevated, var(--surface));
+    box-shadow: var(--shadow, 0 12px 40px rgba(0, 0, 0, 0.18));
+    animation: popover-in 120ms ease;
+}
+
+.code-sort-opt {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.code-sort-opt:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.code-sort-opt.active {
+    color: var(--text);
+}
+
+.code-sort-check {
+    flex: 0 0 auto;
+    width: 12px;
+    color: var(--blue, var(--text));
+    font-size: 11px;
+}
+
+/* Right-click project menu (portaled to <body>, anchored at the cursor). */
+.code-ctx-menu {
+    position: fixed;
+    z-index: 71;
+    min-width: 200px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--elevated, var(--surface));
+    box-shadow: var(--shadow, 0 12px 40px rgba(0, 0, 0, 0.18));
+    animation: popover-in 120ms ease;
+}
+
+.code-ctx-title {
+    padding: 5px 8px 6px;
+    margin-bottom: 2px;
+    border-bottom: 1px solid var(--border);
+    color: var(--faint);
+    font-size: 11px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.code-ctx-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 7px 8px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.code-ctx-item:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.code-ctx-item.danger {
+    color: var(--danger);
+}
+
+.code-ctx-item.danger:hover {
+    background: color-mix(in srgb, var(--danger) 14%, transparent);
+    color: var(--danger);
+}
+
+.code-ctx-icon {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    color: currentColor;
+}
+
+.code-ctx-divider {
+    height: 1px;
+    margin: 4px 2px;
+    background: var(--border);
+}
+
+/* Agent-proposed follow-up tasks — chips pinned to the shell's top-right corner,
+   below the editor-panel toggle (mirrors the Claude desktop task chips). The container
+   is click-through; only the chips themselves capture clicks. */
+.code-task-chips {
+    position: absolute;
+    top: 40px;
+    right: 10px;
+    z-index: 25;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 340px;
+    max-width: calc(100vw - 20px);
+    pointer-events: none;
+}
+
+/* A taller card, not a one-line pill: header (label + dismiss ×), a wrapping title,
+   a clamped multi-line description preview, and a footer with Start bottom-right.
+   position: relative anchors the hover full-task popover (.code-task-chip-full). */
+.code-task-chip {
+    pointer-events: auto;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 10px 12px;
+    border: 1px solid var(--border-strong, var(--border));
+    border-radius: 12px;
+    background: var(--elevated, var(--surface));
+    box-shadow: var(--shadow, 0 12px 40px rgba(0, 0, 0, 0.18));
+    animation: popover-in 140ms ease;
+}
+
+.code-task-chip-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.code-task-chip-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--faint);
+}
+
+/* Left half of the head row: the "Suggested task" label + the target-project
+   pill. min-width:0 lets the pill's name ellipsize before the dismiss ×. */
+.code-task-chip-head-main {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* Which project Start will open and run the task in — the folder name as a
+   subtle pill (full path in its title tooltip + the hover popover), so a
+   proposal for another repo is never a mystery. */
+.code-task-chip-project {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    padding: 1px 7px 1px 6px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 600;
+}
+.code-task-chip-project svg {
+    flex: 0 0 auto;
+}
+.code-task-chip-project-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.code-task-chip-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--text);
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+.code-task-chip-desc {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--muted);
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 5;
+    -webkit-box-orient: vertical;
+}
+
+/* Bottom fade-to-background on the preview when the description is actually
+   clamped — the "there's more to see" signal (same mask technique as
+   .msg-bubble-text.faded). Set by a measured overflow flag, not unconditionally. */
+.code-task-chip-desc.is-clamped {
+    -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 22px), transparent 100%);
+    mask-image: linear-gradient(180deg, #000 calc(100% - 22px), transparent 100%);
+}
+
+/* Hover popover with the FULL task, floated just left of the card. Only rendered
+   when the preview is clamped. Child of the chip, so hovering the popover itself
+   keeps the chip's :hover and it stays open (content is scrollable if very long). */
+.code-task-chip-full {
+    position: absolute;
+    top: 0;
+    right: calc(100% + 10px);
+    width: 340px;
+    max-height: min(60vh, 480px);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 14px;
+    border: 1px solid var(--border-strong, var(--border));
+    border-radius: 12px;
+    background: var(--elevated, var(--surface));
+    box-shadow: var(--shadow, 0 12px 40px rgba(0, 0, 0, 0.18));
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    /* leaving hover: fade out, then hide */
+    transition: opacity 130ms ease, visibility 0s linear 130ms;
+    z-index: 1;
+}
+
+.code-task-chip:hover .code-task-chip-full {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    /* entering hover: brief delay so a mouse sweep across the corner doesn't flash it */
+    transition: opacity 130ms ease 140ms, visibility 0s linear 140ms;
+}
+
+.code-task-chip-full-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--text);
+}
+
+/* Full target-project path in the hover popover (the head pill truncates). */
+.code-task-chip-full-project {
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+
+.code-task-chip-full-desc {
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--muted);
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+}
+
+.code-task-chip-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.code-task-chip-selectors {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+}
+
+.code-task-chip-model,
+.code-task-chip-effort {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 150px;
+    padding: 3px 6px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 11px;
+    cursor: pointer;
+    white-space: nowrap;
+    line-height: 1;
+}
+
+/* The model dropdown still needs ellipsis truncation for long model names.
+   The effort trigger is only 2 letters, so it doesn't — and it must NOT clip
+   its absolutely-positioned popover child, which is why overflow stays visible. */
+.code-task-chip-model {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.code-task-chip-effort {
+    position: relative;
+    overflow: visible;
+    padding: 0;
+    border: none;
+    background: transparent;
+    display: inline-flex;
+    align-items: center;
+}
+
+.code-task-chip-effort-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px 6px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 11px;
+    cursor: pointer;
+    white-space: nowrap;
+    line-height: 1;
+}
+
+.code-task-chip-effort-trigger:hover {
+    border-color: var(--border-strong, var(--border));
+}
+
+/* The compact custom effort dropdown: at rest the trigger shows only a
+   2-letter abbreviation (Lo/Me/Hi/Ma); when OPEN the popover lists the
+   full words (Low/Medium/High/Max). The popover is positioned relative to
+   the trigger (the .code-task-chip-effort wrapper is position:relative) and
+   grows upward so it never bleeds below the chip. */
+.code-task-chip-effort {
+    position: relative;
+    flex: 0 0 auto;
+    max-width: none;
+    line-height: 1;
+}
+
+/* Worktree toggle on the suggested-task chip — a small pill that reads
+   "Worktree" (on) or "Main" (off), matching the selector row's compact size. */
+.code-task-chip-worktree {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 7px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface-2);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color 130ms ease, border-color 130ms ease, background 130ms ease;
+}
+.code-task-chip-worktree:hover {
+    border-color: var(--border-strong, var(--border));
+}
+.code-task-chip-worktree.on {
+    color: var(--green);
+    border-color: color-mix(in srgb, var(--green) 45%, var(--border));
+    background: color-mix(in srgb, var(--green) 10%, var(--surface-2));
+}
+.code-task-chip-worktree-glyph {
+    font-size: 12px;
+    line-height: 1;
+}
+
+/* Custom effort dropdown for the suggested-task chip. The trigger button is a
+   short 2-letter abbreviation; the open popover lists the FULL words so the
+   user can read them while choosing. Portaled/absolutely-positioned under the
+   trigger; reuses the global .reasoning-popover / .reasoning-opt row styling
+   for visual consistency with the main composer's EffortSelector. */
+.code-task-chip-effort-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    cursor: pointer;
+    line-height: 1;
+}
+.code-task-chip-effort-abbr {
+    font-size: 11px;
+    font-weight: 600;
+}
+.code-task-chip-effort-popover {
+    position: fixed;
+    bottom: var(--effort-popover-bottom, auto);
+    left: var(--effort-popover-left, 0);
+    z-index: 9999;
+    min-width: 120px;
+    display: flex;
+    flex-direction: column;
+    padding: 4px;
+    border: 1px solid var(--border-strong, var(--border));
+    border-radius: 8px;
+    background: var(--elevated, var(--surface));
+    box-shadow: var(--shadow, 0 12px 40px rgba(0, 0, 0, 0.18));
+    animation: popover-in 120ms ease;
+}
+.code-task-chip-effort-opt {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    text-align: left;
+    white-space: nowrap;
+}
+.code-task-chip-effort-opt:hover {
+    background: var(--surface-2);
+}
+.code-task-chip-effort-opt.active {
+    color: var(--accent, var(--text));
+    font-weight: 600;
+}
+.code-task-chip-effort-opt-check {
+    width: 12px;
+    font-size: 11px;
+    color: var(--accent, var(--text));
+}
+
+.code-task-chip-start {
+    flex: 0 0 auto;
+    padding: 4px 12px;
+    border: 1px solid var(--border-strong, var(--border));
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.code-task-chip-start:hover {
+    background: color-mix(in srgb, var(--surface-2) 88%, var(--text));
+}
+
+.code-task-chip-dismiss {
+    flex: 0 0 auto;
+    width: 22px;
+    height: 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--faint);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.code-task-chip-dismiss:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+/* Persistent "working" indicator under the in-progress assistant message (spinner +
+   shimmer text). .plan-spinner + .shimmer are global; this just lays them out. */
+.code-working {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    /* 🎼 The label is not always short: the Orchestrate auto-resume phases
+       ("Verifying the merge (npm test)…", "Merging sub-agent work (2/3)…" — see
+       turn/resumePhase.ts) are ~30-45 chars, and the pane is often only ~500px
+       wide. Wrapping drops the live metrics onto their own line instead of
+       squeezing the label mid-word. The phase copy is capped at 45 chars by a
+       test, so this is the graceful-degradation backstop, not the plan. */
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    width: 100%;
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: 12.5px;
+}
+
+.code-working-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    /* Take the row's slack so the label gets the width before the metrics do. */
+    flex: 1 1 auto;
+}
+
+.code-working-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 14px;
+    flex-shrink: 0;
+    color: var(--muted);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.code-working-time {
+    font-variant-numeric: tabular-nums;
+    min-width: 2.5ch;
+}
+
+.code-working-tools {
+    color: var(--faint);
+}
+
+.code-working-tokens {
+    font-variant-numeric: tabular-nums;
+    color: var(--faint);
+}
+
+/* Read-only mirror of .code-working for a run in ANOTHER window (cross-window
+   run-status sync). Rendered INSIDE .code-chat-messages, right after the last turn
+   (same transcript column as the local indicator), so the flex column's own 14px
+   gap already provides the spacing — drop the local variant's 8px margin-top to
+   avoid stacking both. A faint "· another window" tag makes clear there's no Stop
+   here. */
+.code-working--remote {
+    margin-top: 0;
+}
+
+.code-working-remote-tag {
+    color: var(--faint);
+    white-space: nowrap;
+}
+
+/* Static amber dot standing in for the spinner while the remote run is paused on
+   a question (awaiting) — matches the sidebar's amber "needs input" signal. */
+.code-working-remote-await {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--amber);
+    flex: 0 0 auto;
+}
+
+/* 🔇 Wake continuations — the assistant reply to a hidden wake (a background
+   task finished / a monitor matched). The agent is resuming background work in
+   THIS conversation, not answering a new user message; the badge + muted
+   treatment keep a resumed turn from reading as a second conversation running
+   above the user's input (the 2026-09-09 "two conversations in one chat"
+   report). */
+.msg.wake {
+    opacity: 0.82;
+}
+
+.msg-wake-tag {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 1px 7px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 10px;
+    letter-spacing: 0.02em;
+    vertical-align: 1px;
+}
+
+/* Per-tool-call live status row (e.g. "run_command: npm test") — shown only while
+   that call is in flight, right below the reply body. */
+.code-tool-running {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 6px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.code-tool-running code {
+    font-family: var(--mono);
+    color: var(--text-2);
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+/* A finished run_command, rendered as a terminal-style BLOCK: a small header
+   line ("⚙ run_command" + the colored outcome badge), then a terminal container
+   below holding the "$" prompt + the command in mono. Replaces the old plain
+   "⚙ `run_command` `cmd` — exit 0" sentence (and the cramped one-row chip) so a
+   shell command reads as a shell invocation, the way the user asked for it:
+   tool name first, terminal box under it. */
+.code-cmd {
+    margin: 8px 0;
+    max-width: 100%;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-2);
+}
+
+/* Header line: the tool name + outcome, visually separate from the terminal. */
+.code-cmd-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px 4px;
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.code-cmd-glyph {
+    flex: 0 0 auto;
+    opacity: 0.8;
+}
+
+.code-cmd-name {
+    flex: 0 0 auto;
+    font-family: var(--mono);
+    font-weight: 600;
+    letter-spacing: 0.01em;
+}
+
+/* Push the outcome badge to the right edge of the header. */
+.code-cmd-head .code-cmd-badge {
+    margin-left: auto;
+}
+
+/* The terminal container: darker surface (like the real Terminal tab), mono
+   text, and the command WRAPPING — a long or multi-line/heredoc command keeps
+   its line breaks instead of ellipsis-truncating into a one-row pill. */
+.code-cmd-term {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0 7px 7px;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--code-bg, #0d1117);
+    font-size: 12px;
+    line-height: 1.5;
+    min-width: 0;
+}
+
+.code-cmd-prompt {
+    flex: 0 0 auto;
+    color: var(--green, #16a34a);
+    font-family: var(--mono);
+    font-weight: 700;
+    user-select: none;
+}
+
+.code-cmd-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    font-family: var(--mono);
+    color: var(--text);
+}
+
+/* App.css styles every inline <code> in the message body as a light pill
+   (".msg-body code": surface-2 background + padding + radius). Inside the
+   terminal container that pill is a stray light-gray box behind the command,
+   so strip it back to bare text — the .code-cmd-term surface already provides
+   the container look. (0,2,0 specificity beats .msg-body code's 0,1,1.) */
+.code-cmd-term .code-cmd-text,
+.code-cmd-term code {
+    background: transparent;
+    padding: 0;
+    border-radius: 0;
+    font-size: inherit;
+    color: inherit;
+}
+
+/* The live "running" variant (ToolRunning): same block, no outcome badge yet. */
+.code-cmd-live {
+    margin: 0;
+}
+
+/* The live "running" variant keeps wrapping too (it used to ellipsis-truncate,
+   so the user couldn't read the command while it ran). */
+.code-cmd-live .code-cmd-text {
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.code-cmd-badge {
+    flex: 0 0 auto;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.code-cmd-badge.ok {
+    color: var(--green, #16a34a);
+    background: color-mix(in srgb, var(--green, #16a34a) 14%, transparent);
+}
+
+.code-cmd-badge.warn {
+    color: var(--amber, #d97706);
+    background: color-mix(in srgb, var(--amber, #d97706) 14%, transparent);
+}
+
+.code-cmd-badge.err {
+    color: var(--danger, #dc2626);
+    background: color-mix(in srgb, var(--danger, #dc2626) 14%, transparent);
+}
+
+.code-cmd-badge.muted {
+    color: var(--faint);
+    background: var(--surface);
+}
+
+/* End-of-turn recap ("Worked for 1m40s · 4 tool calls · 2 files changed") — always
+   visible, unlike .msg-actions which only reveals on hover. */
+.code-turn-summary {
+    margin-top: 8px;
+    color: var(--faint);
+    font-size: 11.5px;
+}
+
+/* ------------------------------------------------------------ chat pane (middle) */
+
+/* Wrapper that keeps CodeChatPane always mounted (so a live agent run survives
+   a view switch to the Worktrees page). When the worktrees view is active,
+   the wrapper is hidden via CSS — the agent keeps running in the background
+   while the Worktrees page is visible on top (z-index 20). */
+.code-chat-pane-wrapper {
+    grid-column: 2;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.code-chat-pane-wrapper--hidden {
+    /* Keep the pane mounted but out of grid flow — the agent run continues in the
+       background and the Worktrees page can fully occupy the center column. We
+       use position:absolute (not display:none) so the DOM and all refs/observers
+       stay alive. The page renders on top via its own z-index. */
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    visibility: hidden;
+    pointer-events: none;
+    z-index: -1;
+}
+
+.code-chat-pane {
+    position: relative;
+    /* 🔴 Pin to the CHAT track explicitly. The floating left sidebar is
+       position:absolute (out of grid flow), so auto-placement would otherwise
+       shift this pane into the sidebar's 0px track — and the right panel into
+       the 1fr chat track, making the work area span the full window. */
+    grid-column: 2;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    /* Fill the wrapper's bounded height so the thread can flex and the composer
+       stays anchored at the bottom, matching Chat's layout. */
+    flex: 1 1 auto;
+    background: var(--bg);
+    /* Shared content width for the transcript, composer, and footer: capped at 760px
+       and centered, but always inset 16px on each side so nothing touches the pane
+       edges at narrow widths. One definition keeps them perfectly aligned. */
+    --code-content-w: min(calc(100% - 32px), 760px);
+}
+
+/* Only when the right drawer is open do we flank the chat with separators on both
+   sides (sidebar | chat | drawer). Drawer closed: no borders — the chat floats
+   cleanly in the centered layout and the left sidebar floats without a divider. */
+.code-shell--right-open .code-chat-pane {
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+}
+
+/* Create mode: the chat sits between the in-screen sidebar and the preview, so
+   flank it with separators on both sides (the sidebar is in-flow here, not
+   floating). Skip the left border when the sidebar is hidden (nothing to its
+   left) and the right border when the chat is hidden. */
+.code-shell--create .code-chat-pane {
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+}
+.code-shell--create-sidebar-hidden .code-chat-pane {
+    border-left: none;
+}
+
+/* Create mode + Worktrees view: the WorktreesPage is a direct grid child of
+   .code-shell (pinned to grid-column: 2 by WorktreesPage.css), but in Create
+   mode column 2 is the narrow resizable chat track, not the full center. Span
+   the page across all columns so the management view fills the shell, and hide
+   the in-screen sidebar + preview the same way Code mode hides the floating
+   sidebar. */
+.code-shell--create.code-shell--worktrees {
+    grid-template-columns: 1fr;
+    overflow: hidden;
+}
+.code-shell--create.code-shell--worktrees .wt-page {
+    grid-column: 1 / -1;
+    /* Same implicit-row-2 trap as the Launch rule below — see the note there. */
+    grid-row: 1;
+}
+/* Same in-flow grid-item problem as the Launch rule further down — these panes
+   must leave the layout, not just turn invisible, or they keep their columns and
+   open an implicit row under the page. */
+.code-shell--create.code-shell--worktrees .code-sidebar,
+.code-shell--create.code-shell--worktrees .code-chat-pane-wrapper,
+.code-shell--create.code-shell--worktrees .code-create-canvas,
+.code-shell--create.code-shell--worktrees .code-create-resize {
+    display: none;
+}
+
+/* Top strip clears the traffic lights when the sidebar is collapsed and gives a
+   window-drag handle. */
+.code-chat-titlebar {
+    flex: 0 0 auto;
+    height: 38px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    /* Drawer CLOSED: the shell's fixed top-right corner cluster (+ New task +
+       the view icons) floats over the BALANCE gutter — the empty mirror of the
+       sidebar — so the titlebar's own "Copy chat" only needs to clear whatever
+       of the cluster spills left past that gutter. With the sidebar collapsed
+       the balance is 0 and the whole cluster sits over this pane, hence the
+       max(). (10px = the cluster's right inset.) */
+    padding-right: max(12px, calc(10px + var(--code-toolbar-w) - var(--code-balance-w)));
+    transition: height 160ms ease;
+}
+
+/* Drawer OPEN: the corner cluster floats over the DRAWER, not this pane, so the
+   titlebar can use its full width again. */
+.code-shell--right-open .code-chat-titlebar {
+    padding-right: 12px;
+}
+
+/* Create mode: the floating top-right cluster (refresh + Publish + fullscreen)
+   sits over the PREVIEW (grid-column 3), NOT this chat pane, so the "Copy chat"
+   button doesn't need to clear it. Drop the padding so Copy chat sits flush to the
+   preview's left edge (the chat's right "sidebar") instead of 170px away from it —
+   matching the Kanban chat's tight 4px gap so the button reads as "right next to"
+   the right sidebar in both places. The gap right of the button is still draggable:
+   the titlebar carries data-tauri-drag-region, and the button stays clickable. */
+.code-shell--create .code-chat-titlebar {
+    padding-right: 4px;
+}
+
+.code-shell--sidebar-collapsed .code-chat-titlebar {
+    height: 50px;
+}
+
+/* The drag spacer fills the whole titlebar so the strip stays draggable. (The
+   editor-panel toggle now lives in the shell's top-right corner — see
+   .code-window-controls-right — not in here.) */
+.code-titlebar-drag {
+    flex: 1 1 auto;
+    align-self: stretch;
+    min-width: 0;
+}
+
+/* Floating top-right control: the editor-panel (right drawer) toggle. Pinned to the
+   shell's top-right corner so it stays put whether the drawer is open or closed and
+   regardless of the chat pane's width — the mirror image of .window-controls on the
+   left. Above the chat-titlebar drag region / work-area tabstrip (z-index) so it stays
+   clickable over the draggable chrome (the button intercepts the pointer first). */
+.code-window-controls-right {
+    position: absolute;
+    top: 5px;
+    right: 10px;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* "+ New task" — the user-facing equivalent of the agent's propose_task tool
+   (see .new-task-popover below). Sits beside the editor-panel toggle in the
+   shell's top-right corner. */
+.new-task-trigger {
+    flex: 0 0 auto;
+    /* Icon-only "+" (the label is the hover title), sized to match the toolbar
+       icons beside it so the corner reads as one row of controls. */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.new-task-trigger:hover,
+.new-task-trigger.is-open {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.new-task-plus {
+    /* The glyph is an SVG sized exactly like the toolbar icons (16×16), so the
+       plus centers on the same pixel row as Terminal / Changes / Kanban. */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Portaled to <body> (see NewTaskPopover.tsx) and positioned via `top`/`right`
+   inline styles computed from the trigger's measured rect — like .code-ctx-menu,
+   `position: fixed` here escapes the corner container's stacking context, which
+   otherwise left the file-tree drawer's content visible over part of the
+   popover. Opens DOWNWARD (mirrors .branch-popover, which opens upward from a
+   footer trigger). */
+.new-task-popover {
+    position: fixed;
+    z-index: 70;
+    width: 300px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--border-strong, var(--border));
+    border-radius: 10px;
+    background: var(--elevated, var(--surface));
+    box-shadow: var(--shadow, 0 12px 40px rgba(0, 0, 0, 0.18));
+    animation: popover-in 120ms ease;
+}
+
+.new-task-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.new-task-field label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--faint);
+}
+
+.new-task-field input,
+.new-task-field textarea,
+.new-task-field select {
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 12.5px;
+    font-family: inherit;
+    resize: vertical;
+}
+
+/* Inline (label-left, control-right) field for the worktree toggle. */
+.new-task-field-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+/* Switch toggle reused from the Apps manager's .apps-toggle look. */
+.new-task-toggle {
+    flex: 0 0 auto;
+    border: none;
+    background: transparent;
+    padding: 0;
+    cursor: pointer;
+}
+.new-task-toggle-track {
+    display: inline-block;
+    width: 30px;
+    height: 18px;
+    border-radius: 999px;
+    background: var(--surface-3);
+    border: 1px solid var(--border-strong);
+    position: relative;
+    transition: background 130ms ease, border-color 130ms ease;
+}
+.new-task-toggle.on .new-task-toggle-track {
+    background: var(--green);
+    border-color: var(--green);
+}
+.new-task-toggle-knob {
+    position: absolute;
+    top: 1px;
+    left: 1px;
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    transition: transform 130ms ease;
+}
+.new-task-toggle.on .new-task-toggle-knob {
+    transform: translateX(12px);
+}
+
+.new-task-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+}
+
+.new-task-cancel {
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--text-2);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.new-task-submit {
+    height: 28px;
+    padding: 0 12px;
+    border: 1px solid color-mix(in srgb, var(--blue) 45%, var(--border));
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--blue);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.new-task-submit:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+/* Shared geometry for the shell's top-right controls: the Create-mode preview
+   buttons (.code-rightpanel-toggle) and the Code view icons (.code-tool-btn). */
+.code-rightpanel-toggle,
+.code-tool-btn {
+    flex: 0 0 auto;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 26px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.code-rightpanel-toggle:hover,
+.code-tool-btn:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.code-rightpanel-toggle.is-open,
+.code-tool-btn.is-active {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+/* ── The Code right-panel toolbar ─────────────────────────────────────────────
+   One icon per right-side view (Terminal ⌘J / Changes ⇧⌘D / Files ⇧⌘F /
+   Kanban), replacing the single editor-panel toggle. Clicking the icon of the
+   view that is already open closes the panel — the same toggle the shortcuts
+   and the drawer's own tabs perform. Sits beside "+ New task" in the shell's
+   top-right corner cluster. */
+.code-toolbar {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    /* 4px matches the gap counted into --code-toolbar-icons-w (see .code-shell):
+       4 buttons × 28px + 3 gaps × 4px = 124px. Change one and change the var. */
+    gap: 4px;
+}
+
+/* Unsaved-edit marker on the Changes icon (mirrors the Diff tab's dot). */
+.code-tool-dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--amber);
+}
+
+/* Create mode: the preview-refresh icon spins once when the user clicks it, so
+   the reload gets immediate visible feedback. The host flips a `spinning`
+   state for ~500ms (matches the animation duration); the icon only animates
+   while that class is present, so it stops cleanly rather than looping. */
+.code-create-refresh-spin {
+    animation: code-create-refresh-spin 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@keyframes code-create-refresh-spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+/* Create mode: the preview-refresh button sits to the LEFT of the Publish
+   button in the floating top-right cluster (.code-window-controls-right, a
+   flex row). The Publish button has an opaque accent background and comes
+   LATER in the DOM, so by the default paint order it renders on top of the
+   refresh icon (later siblings paint above earlier ones wherever they
+   overlap), which hides the refresh button behind the Publish button. The
+   refresh button otherwise has no stacking context of its own (position:
+   static), so it can't escape being painted under the Publish button.
+   Establishing a stacking context here (position: relative + z-index) lifts
+   the refresh button above the Publish button so it stays fully visible and
+   clickable to the left of it. */
+.code-create-refresh-btn {
+    position: relative;
+    z-index: 2;
+}
+
+.code-chat-pane--placeholder {
+    align-items: center;
+    justify-content: center;
+}
+
+.code-chat-placeholder-inner {
+    max-width: 240px;
+    padding: 24px;
+    color: var(--faint);
+    font-size: 13px;
+    line-height: 1.5;
+    text-align: center;
+}
+
+/* Transcript + composer (reuses the global .composer/.msg/.thinking primitives). */
+.code-chat-thread {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    /* No horizontal padding — the gutter comes from the children's --code-content-w
+       (so the scroll area is full-width but the transcript stays inset and aligned
+       with the composer). */
+    padding: 6px 0 4px;
+}
+
+.code-chat-welcome {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 28px 0;
+    text-align: center;
+    width: var(--code-content-w);
+    margin: 0 auto;
+}
+
+.code-chat-welcome h1 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 650;
+    color: var(--text);
+}
+
+.code-chat-welcome p {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--muted);
+}
+
+/* The "no model installed" empty state (mirrors Chat's no-models welcome).
+   Reuses the global .welcome-mark / .dl-default / .setup-* primitives; the
+   welcome's own gap already spaces the mark, so pull the button stack in a bit. */
+.code-chat-welcome .dl-default {
+    margin-top: 10px;
+}
+
+/* The secondary "what is a .aip" hint under the Create welcome intro. */
+.code-chat-welcome-hint {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--muted);
+    opacity: 0.85;
+}
+.code-chat-welcome-hint code {
+    font-family: var(--mono-font, ui-monospace, Consolas, "Cascadia Mono", monospace);
+    font-size: 11.5px;
+    background: var(--surface-2);
+    padding: 1px 5px;
+    border-radius: 4px;
+}
+
+/* Keep the transcript no wider than the composer (min(100%, 760px)), centered, so
+   chat and input line up instead of the messages spanning the whole pane. */
+.code-chat-messages {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: var(--code-content-w);
+    margin: 0 auto;
+    /* Breathing room below the last message so the transcript never sits flush
+       against the composer as the conversation grows. (On .code-chat-messages, not
+       the thread, so it only applies once there are messages — not the welcome screen.) */
+    padding-bottom: 32px;
+}
+
+/* Each user prompt is grouped with its following assistant reply in a .turn, so
+   the prompt can stick to the top of the scroll area while its reply is read
+   (Cursor-style), then scroll away as the next turn arrives. Mirrors Chat. */
+.code-chat-messages .turn {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+/* Pin the user prompt to the top of the scroll area while its reply is read,
+   then let it scroll away as the next turn arrives. The opaque card keeps the
+   reply legible as it scrolls underneath. Same rule as Chat's .turn .msg.user. */
+.code-chat-messages .turn .msg.user {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: transparent;
+}
+
+/* While editing, lift this turn above later ones so the edit composer's model
+   dropdown isn't occluded by the next user prompt. Mirrors Chat. */
+.code-chat-messages .turn .msg.user.editing {
+    z-index: 10;
+}
+
+/* Code prompts are often long pasted tasks/errors, so the collapsed user bubble gets
+   a more generous cap than Chat's 3 lines before it fades — but keep it modest so the
+   sticky prompt doesn't crowd the reply below. Clicking the bubble opens the edit
+   composer to read/edit the whole thing. White-space + word-break come from the global
+   .msg-bubble-text rule, so a pasted message keeps its line breaks. */
+.code-chat-messages .msg-bubble-text {
+    max-height: calc(1.55em * 5);
+}
+
+/* The form also carries the global `.composer` class, which sets width:min(100%,760px);
+   match that specificity (.code-chat-composer.composer) so our inset width wins
+   regardless of stylesheet order — otherwise the composer spans the full pane. */
+.code-chat-composer.composer {
+    width: var(--code-content-w);
+    margin: 0 auto;
+}
+
+/* Queued messages are direct children of the pane, NOT of the composer's padded
+   wrapper. The global strip is `min(100%, 760px)`, so in a narrow IDE chat column
+   it ran edge-to-edge while the input below stayed inset. Match the composer's
+   content width so the queued card never looks wider than the field it will be
+   sent from. */
+.code-chat-pane > .code-queued {
+    width: var(--code-content-w);
+}
+
+/* Footer line BELOW the composer, capped to the composer width and centered so it
+    lines up with the input (not the full pane): project selector + branch picker on
+    the left, token gauge on the right — mirrors the Kanban composer's footer. */
+.code-chat-hint {
+    width: var(--code-content-w);
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    /* 🔴 WRAP, never overlap. This row holds pills that cannot shrink (the
+       branch picker, "New worktree", the merge/leave/delete set) plus the token
+       gauge on the right. In a narrow chat column a non-wrapping flex row let
+       the left group run straight under the gauge — "New worktree" printed on
+       top of "39.2k / 1m tokens". Wrapping drops the gauge onto its own line
+       instead, so every control stays legible at any column width. */
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    padding: 5px 4px 10px;
+    color: var(--faint);
+    font-size: 11px;
+}
+
+.code-chat-hint__left {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    flex: 1 1 auto;
+    gap: 4px;
+    min-width: 0;
+}
+
+/* The gauge never shrinks or breaks; when there is no room beside the pills it
+   wraps to the next line and sits flush right. */
+.code-chat-hint .ctxpop-anchor {
+    flex: 0 0 auto;
+    margin-left: auto;
+    white-space: nowrap;
+}
+
+/* Keep the token gauge monospaced (the row itself isn't mono). */
+.code-chat-hint .composer-hint__tokens {
+    font-family: var(--mono);
+}
+
+/* ---------------------------------------------------- command-approval card */
+/* Shown when the agent wants to run a shell command — a clean terminal-style
+   card with the command and Run / Decline, replacing the old amber block. */
+.code-approval {
+    margin-top: 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    background: var(--surface);
+    overflow: hidden;
+}
+
+.code-approval-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 12px;
+    color: var(--text-2);
+    font-size: 11.5px;
+    font-weight: 600;
+    border-bottom: 1px solid var(--border);
+}
+
+.code-approval-head svg {
+    color: var(--muted);
+    flex: none;
+}
+
+.code-approval-cwd {
+    color: var(--muted);
+    font-weight: 500;
+}
+
+.code-approval-cmd {
+    display: flex;
+    gap: 9px;
+    align-items: baseline;
+    padding: 11px 13px;
+    background: var(--surface-2);
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--text);
+    overflow-x: auto;
+}
+
+.code-approval-prompt {
+    color: var(--green);
+    font-weight: 700;
+    user-select: none;
+    flex: none;
+}
+
+.code-approval-cmd code {
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+/* Publish card — same chrome as the command-approval card; only the body row
+   differs (a folder path + an explanatory note instead of a $ command). */
+.code-approval-publish-folder {
+    display: flex;
+    gap: 9px;
+    align-items: baseline;
+    padding: 11px 13px;
+    background: var(--surface-2);
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--text);
+    overflow-x: auto;
+}
+
+.code-approval-folder-label {
+    color: var(--muted);
+    font-family: var(--mono);
+    font-weight: 600;
+    user-select: none;
+    flex: none;
+}
+
+.code-approval-publish-folder code {
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+/* Store-publish card: the category chip sits at the row's end, pushed right by
+   margin-left:auto (the row is the flex container above). */
+.code-approval-store-category {
+    margin-left: auto;
+    flex: none;
+    padding: 1px 8px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-family: var(--sans);
+    font-size: 11px;
+    color: var(--muted);
+    user-select: none;
+}
+
+.code-approval-publish-note {
+    padding: 9px 13px 0;
+    font-size: 11.5px;
+    color: var(--muted);
+    line-height: 1.45;
+}
+
+/* The MIT open-source disclosure on the agent's Publish / Publish to Store
+   cards — a licensing term, so it reads as its own boxed line. */
+.code-approval-publish-license {
+    margin: 8px 13px 0;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-size: 0.72rem;
+    line-height: 1.45;
+}
+
+/* Auto mode's "why this one paused" note — the card is rare there, so name the
+   matched risk between the command and the actions. */
+.code-approval-risk {
+    padding: 8px 13px 0;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--amber);
+}
+
+/* ── Sub-agent spawn card (Orchestrate model + effort picker) ──────────────────
+   Same chrome as the command/publish cards; the body holds the task summary, the
+   model + effort pickers, and the "use for the rest of the conversation" toggle. */
+.subagent-spawn-glyph {
+    color: var(--blue);
+    font-size: 14px;
+    flex: none;
+}
+
+.subagent-spawn-task {
+    padding: 11px 13px 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1.4;
+}
+
+.subagent-spawn-summary {
+    padding: 5px 13px 0;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.5;
+    /* Clamp long instructions so the card stays compact. */
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.subagent-spawn-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    padding: 11px 13px 0;
+    align-items: flex-end;
+}
+
+.subagent-spawn-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.subagent-spawn-field-label {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--faint);
+}
+
+.subagent-spawn-select {
+    padding: 6px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 12.5px;
+    max-width: 220px;
+}
+
+.subagent-spawn-effort {
+    display: inline-flex;
+}
+
+.subagent-spawn-remember {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 11px 13px 0;
+    font-size: 12px;
+    color: var(--text-2);
+    cursor: pointer;
+    user-select: none;
+}
+
+.subagent-spawn-remember input {
+    accent-color: var(--blue);
+}
+
+/* ── ⏸ Interrupted sub-agents card (a web-view restart / app close cut them off) ─────
+   Same chrome as the other approval cards. Every colour is a theme token (the primary
+   action reuses .code-approval-btn.run, which pairs --accent with --accent-fg — never a
+   hard-coded white on --accent), and the chips tint through color-mix so both themes read. */
+.interrupted-batch-glyph {
+    color: var(--amber);
+    font-size: 13px;
+    flex: none;
+}
+
+.interrupted-batch-lead {
+    padding: 10px 13px 0;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--text-2);
+}
+
+.interrupted-batch-list {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.interrupted-batch-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-size: 12.5px;
+    color: var(--text);
+}
+
+.interrupted-batch-task {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.interrupted-batch-chip {
+    flex: none;
+    padding: 2px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.interrupted-batch-chip.is-interrupted {
+    color: var(--amber);
+    border-color: color-mix(in srgb, var(--amber) 45%, var(--border));
+    background: color-mix(in srgb, var(--amber) 10%, transparent);
+}
+
+.interrupted-batch-chip.is-finished {
+    color: var(--green);
+    border-color: color-mix(in srgb, var(--green) 45%, var(--border));
+    background: color-mix(in srgb, var(--green) 10%, transparent);
+}
+
+.interrupted-batch .code-approval-btn:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.interrupted-batch-resolved {
+    padding: 9px 13px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--muted);
+}
+
+/* ── 🚀 Terminal-agent setup card (Launch: one agent per card) ─────────────────
+   Same chrome and the same controls as the sub-agent card. ONE agent per card,
+   shown in turn — the earlier all-at-once list is gone: it buried the controls
+   in a scroll box and truncated the task each choice was for.
+
+   🔴 The prompt is shown IN FULL and is the one thing allowed to scroll. Never
+   clamp it (no -webkit-line-clamp, no ellipsis): the task text is the input to
+   the decision the card is asking for, so cutting it off defeats the card. */
+.terminal-spawn-glyph {
+    font-size: 13px;
+    flex: none;
+    line-height: 1;
+}
+
+/* "2 of 5" — a serial pause must say how many more are coming. */
+.terminal-spawn-count {
+    margin-left: auto;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--faint);
+    flex: none;
+}
+
+.terminal-spawn-name {
+    padding: 11px 13px 0;
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    word-break: break-word;
+}
+
+.terminal-spawn-prompt {
+    margin: 6px 13px 0;
+    padding: 9px 11px;
+    max-height: 34vh;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+    font-size: 12px;
+    color: var(--text-2);
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* The direct-flavor note on the terminal spawn card — why the model/effort
+   pickers vanished: the CLI's own account and model picker decide. Muted, one
+   or two lines, same side margins as the prompt block above. */
+.terminal-spawn-direct-note {
+    margin: 6px 13px 0;
+    padding: 0 2px;
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--text-2);
+}
+
+.code-approval-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px;
+}
+
+.code-approval-btn,
+.code-plan-btn,
+.code-modeblock-btn {
+    height: 30px;
+    padding: 0 14px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+
+.code-approval-btn:hover,
+.code-plan-btn:hover,
+.code-modeblock-btn:hover {
+    background: var(--surface-2);
+}
+
+.code-approval-btn.run {
+    border-color: transparent;
+    background: var(--accent);
+    color: var(--accent-fg);
+}
+
+.code-approval-btn.run:hover {
+    background: color-mix(in srgb, var(--accent) 85%, var(--bg));
+}
+
+.code-approval-btn.allow {
+    border-color: var(--border-strong);
+    background: var(--surface-2);
+    font-weight: 500;
+}
+
+.code-approval-btn.allow:hover {
+    background: var(--surface);
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.code-approval-btn.decline {
+    margin-left: auto;
+}
+
+/* ------------------------------------------------- PR Review approval card */
+/* 🔎 Same chrome as the other approval cards. The point of this one is that it shows
+   the EXACT text that will be posted under the user's name, so the comment text keeps
+   its own line breaks (pre-wrap) and is never clipped — only the preview of the line a
+   comment sits on is ellipsized. Every color is a theme token (no hard-coded white on
+   --accent: the primary chip reuses .code-approval-btn.run, which pairs --accent with
+   --accent-fg). */
+.code-prreview-verdict {
+    margin-left: auto;
+    flex: none;
+    padding: 1px 9px;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 650;
+    color: var(--text-2);
+    user-select: none;
+}
+
+.code-prreview-verdict.approve {
+    color: var(--green);
+    border-color: var(--green);
+    border-color: color-mix(in srgb, var(--green) 50%, transparent);
+}
+
+.code-prreview-verdict.changes {
+    color: var(--danger);
+    border-color: var(--danger);
+    border-color: color-mix(in srgb, var(--danger) 50%, transparent);
+}
+
+.code-prreview-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    padding: 9px 13px 0;
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.code-prreview-pr-title {
+    color: var(--text);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.code-prreview-pr-by code {
+    font-family: var(--mono);
+    font-size: 11.5px;
+}
+
+.code-prreview-section {
+    padding: 10px 13px 0;
+}
+
+.code-prreview-label {
+    margin-bottom: 5px;
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.code-prreview-body,
+.code-prreview-text {
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--text);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.code-prreview-body {
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+}
+
+.code-prreview-research {
+    margin-top: 7px;
+    padding: 7px 9px;
+    border-left: 2px solid var(--accent);
+    border-radius: 0 6px 6px 0;
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+}
+
+.code-prreview-research span {
+    display: block;
+    margin-bottom: 3px;
+    color: var(--text-2);
+    font-size: 10px;
+    font-weight: 650;
+    text-transform: uppercase;
+}
+
+.code-prreview-empty {
+    font-size: 12px;
+    font-style: italic;
+    color: var(--muted);
+}
+
+.code-prreview-comments {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 340px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-y: auto;
+}
+
+.code-prreview-comment {
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+}
+
+.code-prreview-comment-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+
+.code-prreview-where {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--text);
+    overflow-wrap: anywhere;
+}
+
+.code-prreview-sev {
+    margin-left: auto;
+    flex: none;
+    font-size: 10.5px;
+    font-weight: 650;
+    color: var(--muted);
+    user-select: none;
+}
+
+.code-prreview-sev.blocking {
+    color: var(--danger);
+}
+
+.code-prreview-sev.high {
+    color: var(--amber);
+}
+
+/* A question for the PR's author (posted with ❓). */
+.code-prreview-sev.question {
+    color: var(--link);
+}
+
+.code-prreview-anchor {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    margin-bottom: 5px;
+    padding-left: 8px;
+    border-left: 2px solid var(--border-strong);
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.code-prreview-anchor code {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.code-prreview-anchor-note {
+    flex: none;
+    font-family: var(--sans);
+    font-size: 10.5px;
+    font-style: italic;
+}
+
+.code-prreview-warns {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 8px 13px 0;
+}
+
+.code-prreview-warn {
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.45;
+    color: var(--amber);
+}
+
+/* Inside a comment the background is --surface-2, where amber text is too faint to
+   read at this size: use the body text color and let the ⚠ glyph carry the signal. */
+.code-prreview-comment .code-prreview-warn {
+    margin-top: 4px;
+    color: var(--text-2);
+}
+
+/* ---------------------------------------------------------------- plan card */
+/* A Plan-mode answer wrapped as a reviewable plan with action buttons. */
+.code-plan-card {
+    margin-top: 4px;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    background: var(--surface);
+    overflow: hidden;
+}
+
+.code-plan-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    font-size: 12.5px;
+    font-weight: 650;
+    color: var(--text);
+    border-bottom: 1px solid var(--border);
+    background: color-mix(in srgb, var(--accent) 4%, var(--surface));
+}
+
+.code-plan-head svg {
+    color: var(--text-2);
+    flex: none;
+}
+
+.code-plan-title {
+    flex: 1;
+}
+
+.code-plan-tag {
+    font-size: 10.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--green);
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--green) 14%, transparent);
+}
+
+.code-plan-tag.muted {
+    color: var(--muted);
+    background: var(--surface-2);
+}
+
+.code-plan-body {
+    padding: 12px 14px 4px;
+}
+
+.code-plan-actions {
+    display: flex;
+    gap: 8px;
+    padding: 10px 14px 12px;
+    flex-wrap: wrap;
+}
+
+.code-plan-btn.primary {
+    border-color: transparent;
+    background: var(--accent);
+    color: var(--accent-fg);
+}
+
+.code-plan-btn.primary:hover {
+    background: color-mix(in srgb, var(--accent) 85%, var(--bg));
+}
+
+/* "Auto" — the Auto-mode build path. Visually secondary to the primary
+ * "Approve & build" (Agent): an outlined accent button, so the two build paths
+ * read as a pair while keeping "Approve & build" the default. */
+.code-plan-btn.auto {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.code-plan-btn.auto:hover {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.code-plan-btn.ghost {
+    border-color: transparent;
+    color: var(--muted);
+}
+
+.code-plan-btn.ghost:hover {
+    color: var(--text);
+}
+
+.code-plan-foot {
+    padding: 0 14px 12px;
+    font-size: 12px;
+    color: var(--green);
+}
+
+.code-plan-card.is-dismissed {
+    opacity: 0.72;
+}
+
+/* Inline card, long plan: fade the overflow instead of letting it dominate the
+   scrolling transcript (same mask technique as .msg-bubble-text.faded). The cap is
+   UNCONDITIONAL (so the is-clamped detection below can actually measure overflow —
+   scrollHeight only exceeds clientHeight once something is constraining clientHeight);
+   .is-clamped just layers the fade + click affordance on top when it does overflow.
+   The action row stays OUTSIDE this element, so Approve/Revise/Dismiss are never
+   clipped regardless. */
+.code-plan-body {
+    max-height: 220px;
+    overflow: hidden;
+}
+
+.code-plan-body.is-clamped {
+    cursor: pointer;
+    -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 70%, transparent 100%);
+}
+
+.code-plan-viewfull {
+    margin-left: auto;
+    padding: 3px 8px;
+    border: none;
+    border-radius: 6px;
+    background: none;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    flex: none;
+}
+
+.code-plan-viewfull:hover {
+    color: var(--text);
+    background: var(--surface-2);
+}
+
+/* ---------------------------------------------------------- Plan tab (drawer pane) */
+/* Same document, a stable full-height reading surface instead of a transcript card —
+   reuses .code-plan-head, -title, -tag, -actions, -btn (primary, ghost), and -foot
+   from the card above. Careful editing this comment block: a star immediately
+   followed by a slash ends a CSS comment no matter where it falls in the text. */
+.code-plan-panel {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background: var(--bg);
+}
+
+.code-plan-panel .code-plan-head {
+    flex: none;
+}
+
+.code-plan-panel-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 16px 20px;
+    max-width: 720px;
+}
+
+.code-plan-panel-footer {
+    flex: none;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+}
+
+/* ------------------------------------------------------ read-only mode block */
+/* Plan/Ask tried to act — offer a one-click switch to Agent instead of looping. */
+.code-modeblock {
+    position: relative;
+    margin-top: 10px;
+    padding: 12px 38px 12px 14px;
+    border: 1px solid color-mix(in srgb, var(--blue) 30%, var(--border));
+    border-left: 3px solid var(--blue);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--blue) 7%, transparent);
+}
+
+/* "×" to dismiss the banner and stay in the current (read-only) mode. */
+.code-modeblock-dismiss {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 22px;
+    height: 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 17px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.code-modeblock-dismiss:hover {
+    background: color-mix(in srgb, var(--blue) 14%, transparent);
+    color: var(--text);
+}
+
+.code-modeblock-text {
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text);
+}
+
+.code-modeblock-text strong {
+    font-weight: 650;
+}
+
+.code-modeblock-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+    flex-wrap: wrap;
+}
+
+.code-modeblock-btn.primary {
+    border-color: transparent;
+    background: var(--blue);
+    color: #fff;
+}
+
+.code-modeblock-btn.primary:hover {
+    background: color-mix(in srgb, var(--blue) 88%, #000);
+}
+
+/* "Deny" — a quiet secondary action (stay in this mode), mirroring the ghost
+   styling used by the plan card's Dismiss button. */
+.code-modeblock-btn.ghost {
+    background: transparent;
+    border-color: var(--border-strong);
+    color: var(--muted);
+    font-weight: 500;
+}
+
+.code-modeblock-btn.ghost:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+/* Resize handle at the LEFT edge of the right drawer (anchored to the window's right
+   edge). Hidden while the drawer is closed. */
+.code-pane-resize {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: var(--code-right-w);
+    width: 10px;
+    transform: translateX(5px);
+    z-index: 9;
+    cursor: col-resize;
+}
+
+.code-shell:not(.code-shell--right-open) .code-pane-resize {
+    display: none;
+}
+
+.code-pane-resize::after {
+    content: "";
+    position: absolute;
+    top: 14px;
+    bottom: 14px;
+    left: 4px;
+    width: 2px;
+    border-radius: 2px;
+    background: transparent;
+    transition: background 120ms ease;
+}
+
+.code-pane-resize:hover::after,
+.code-pane-resize.dragging::after {
+    background: var(--blue);
+}
+
+/* ------------------------------------------------- right drawer (tree + work area) */
+
+/* The drawer holds a file-tree column beside the Editor/Diff/Terminal tabs. It sits
+   in the grid's right column, which is 0-width when closed — so it clips to nothing
+   but stays MOUNTED (the live PTY shell + Monaco models survive a close/reopen). */
+.code-rightpanel {
+    /* Pinned to the drawer track for the same auto-placement reason as
+       .code-chat-pane (the fullscreen rule's grid-column: 1 / -1 still wins). */
+    grid-column: 3;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: var(--code-filetree-w, 200px) minmax(0, 1fr);
+    background: var(--bg);
+}
+
+.code-filetree-col {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 8px 6px;
+    border-right: 1px solid var(--border);
+    background: var(--bg-sidebar);
+}
+
+/* --------------------------------------------------------------- work area (right) */
+
+.code-workarea {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    display: grid;
+    /* Pin the single column to the available width. Without an explicit column the
+       implicit `auto` track grows to Monaco's (and the toolbar's) max-content, pushing
+       the editor + its Save/Revert buttons past the drawer's right edge where they clip. */
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 38px minmax(0, 1fr);
+    overflow: hidden;
+    background: var(--bg);
+}
+
+.code-tabstrip {
+    display: flex;
+    align-items: stretch;
+    gap: 2px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--border);
+}
+
+/* Empty filler that turns the tab strip's blank space into a window-drag handle (the
+   tab buttons stay clickable — only this element carries data-tauri-drag-region). */
+.code-tabstrip-drag {
+    flex: 1 1 auto;
+    align-self: stretch;
+    min-width: 0;
+}
+
+.code-tab {
+    position: relative;
+    height: 38px;
+    padding: 0 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 550;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+}
+
+.code-tab:hover {
+    color: var(--text-2);
+}
+
+.code-tab.active {
+    color: var(--text);
+    border-bottom-color: var(--blue);
+}
+
+.code-tab-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--amber);
+}
+
+.code-workarea-body {
+    position: relative;
+    min-height: 0;
+}
+
+/* Each pane (editor / diff / terminal / empty state) fills the body. */
+.code-workarea-body > .code-pane {
+    position: absolute;
+    inset: 0;
+    min-height: 0;
+}
+
+.code-empty {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    padding: 24px;
+    color: var(--faint);
+    font-size: 13px;
+    text-align: center;
+}
+
+/* ----------------------------------------------------------------- Monaco editor */
+
+.code-editor {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 36px minmax(0, 1fr);
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.editor-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 0 10px 0 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+}
+
+.editor-file-meta {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* Amber dot marking unsaved edits — quieter than the old " *" suffix and lines up
+   with the Diff tab's dirty dot. */
+.editor-dirty-dot {
+    flex: 0 0 auto;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--amber);
+}
+
+.editor-file-meta .filename {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.editor-toolbar-actions {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.btn-small {
+    height: 26px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.btn-small:hover:not(:disabled) {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.btn-small:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.btn-small.save-btn {
+    border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
+    color: var(--blue);
+}
+
+/* ------------------------------------------------------------------------- diff */
+
+.code-diff {
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+/* --------------------------------------------------------------- terminal (host) */
+
+.code-terminal-host {
+    height: 100%;
+    min-height: 0;
+    background: var(--code-term-bg, #ffffff);
+}
+
+.code-terminal-placeholder {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    padding: 24px;
+    color: var(--faint);
+    font-size: 13px;
+    text-align: center;
+}
+
+/* xterm mounts into this; it needs a measurable box for the fit addon. */
+.code-terminal-xterm {
+    height: 100%;
+    width: 100%;
+    padding: 6px 8px 4px;
+    box-sizing: border-box;
+}
+
+.code-terminal-xterm .xterm {
+    height: 100%;
+}
+
+/* ------------------------------------------------- terminal history (persistent sessions) */
+
+/* The terminal pane is a column: toolbar on top, the live xterm (or the
+   history view) filling the rest. */
+.code-terminal-pane {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+}
+
+.code-terminal-toolbar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+    background: var(--surface-1, rgba(0, 0, 0, 0.02));
+}
+
+.code-terminal-history-toggle {
+    border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
+    background: transparent;
+    color: var(--text, #1f2328);
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+.code-terminal-history-toggle:hover {
+    background: var(--surface-2, rgba(0, 0, 0, 0.06));
+}
+
+.code-terminal-history-toggle.active {
+    background: var(--accent, #3b82f6);
+    border-color: var(--accent, #3b82f6);
+    color: #ffffff;
+}
+
+.code-terminal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.code-term-history {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    background: var(--code-term-bg, #ffffff);
+}
+
+.code-term-history-bar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+    font-size: 12px;
+}
+
+.code-term-history-title {
+    font-weight: 600;
+    color: var(--text, #1f2328);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.code-term-history-status {
+    color: var(--faint);
+    font-size: 11px;
+}
+
+.code-term-history-spacer {
+    flex: 1 1 auto;
+}
+
+.code-term-history-back,
+.code-term-history-refresh,
+.code-term-history-remove {
+    border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
+    background: transparent;
+    color: var(--text, #1f2328);
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+.code-term-history-back:hover,
+.code-term-history-refresh:hover,
+.code-term-history-remove:hover {
+    background: var(--surface-2, rgba(0, 0, 0, 0.06));
+}
+
+.code-term-history-error {
+    flex: 0 0 auto;
+    padding: 8px 12px;
+    color: #b91c1c;
+    font-size: 12px;
+}
+
+.code-term-history-empty {
+    flex: 1 1 auto;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    color: var(--faint);
+    font-size: 13px;
+    text-align: center;
+}
+
+.code-term-history-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    margin: 0;
+    padding: 4px 0;
+    list-style: none;
+}
+
+.code-term-history-item {
+    display: flex;
+    align-items: stretch;
+}
+
+.code-term-history-row {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 10px;
+    border: none;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+}
+
+.code-term-history-row:hover {
+    background: var(--surface-2, rgba(0, 0, 0, 0.06));
+}
+
+.code-term-history-cmd {
+    font-size: 12px;
+    color: var(--text, #1f2328);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.code-term-history-meta {
+    font-size: 11px;
+    color: var(--faint);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.code-term-history-delete {
+    flex: 0 0 auto;
+    align-self: center;
+    margin-right: 6px;
+    border: none;
+    background: transparent;
+    color: var(--faint);
+    font-size: 14px;
+    line-height: 1;
+    padding: 4px 6px;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.code-term-history-delete:hover {
+    color: #b91c1c;
+    background: var(--surface-2, rgba(0, 0, 0, 0.06));
+}
+
+/* The read-only history xterm. */
+.code-term-history-xterm {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 6px 8px 4px;
+    box-sizing: border-box;
+}
+
+.code-term-history-xterm .xterm {
+    height: 100%;
+}
+
+/* --------------------------------------------------------------------- file tree */
+
+.file-tree-panel {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+/* Header: a small uppercase eyebrow ("Workspace") stacked over the open folder's
+   name (the full path on hover). Stacking — rather than jamming the eyebrow inline
+   with a second word at a different size — reads as one intentional label. */
+.file-tree-panel .panel-header {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+    padding: 2px 8px 8px;
+}
+
+/* With the create toolbar, the header is a row: heading (kicker+title) on the
+   left, compact icon buttons on the right. The heading keeps the window-drag
+   handle; the tools sit outside it so clicks always land. */
+.file-tree-panel .panel-header.file-tree-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.file-tree-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+    flex: 1 1 auto;
+    /* Leave room for the icon toolbar so a very long folder name doesn't butt
+       up against the buttons before it starts to ellipsize. */
+    padding-right: 4px;
+}
+
+.file-tree-panel .panel-kicker {
+    color: var(--faint);
+    font-size: 10px;
+    font-weight: 700;
+    font-family: var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.file-tree-panel .panel-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.file-tree-panel .panel-title.is-empty {
+    color: var(--faint);
+    font-weight: 500;
+}
+
+.file-tree-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding-bottom: 8px;
+}
+
+.file-tree-item {
+    display: flex;
+    flex-direction: column;
+}
+
+.file-tree-node {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    height: 26px;
+    padding-right: 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.file-tree-node:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.file-tree-node.active {
+    background: var(--surface-2);
+    color: var(--text);
+    font-weight: 600;
+}
+
+.expand-arrow {
+    flex: 0 0 auto;
+    width: 12px;
+    height: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--faint);
+}
+.expand-arrow svg { display: block; transition: transform 130ms ease, opacity 130ms ease; }
+.expand-arrow.expanded svg { transform: rotate(90deg); }
+.expand-arrow.loading svg { opacity: 0.45; }
+
+.file-tree-node.is-open:not(.active) {
+    background: color-mix(in srgb, var(--surface-2) 45%, transparent);
+}
+.file-tree-node.active {
+    box-shadow: inset 2px 0 0 var(--accent, var(--blue));
+}
+
+.file-type {
+    flex: 0 0 auto;
+    min-width: 30px;
+    color: var(--faint);
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+}
+
+.file-type.directory-type {
+    color: var(--blue);
+}
+
+.file-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.loading-row,
+.muted-state {
+    padding: 8px 10px;
+    color: var(--faint);
+    font-size: 12px;
+}
+
+/* Create-file/folder toolbar in the Workspace header — compact icon-only buttons
+   so the workspace name stays readable and the header doesn't feel crowded. */
+.file-tree-tools {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    flex: 0 0 auto;
+    margin-top: 0;
+}
+
+.file-tree-tool {
+    flex: 0 0 auto;
+    width: 26px;
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: background 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+
+.file-tree-tool:hover:not(:disabled) {
+    background: var(--surface-2);
+    border-color: var(--border);
+    color: var(--text);
+}
+
+.file-tree-tool:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* Inline "new file/folder" name input — renders at the top of the draft's parent
+   directory (root or an expanded folder). Same row shape as a file-tree node. */
+.file-tree-create {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding-right: 8px;
+}
+
+.file-tree-create-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 22px;
+    padding: 0 6px;
+    border: 1px solid var(--blue);
+    border-radius: 5px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 12px;
+    font-family: var(--mono);
+}
+
+.file-tree-create-input:focus {
+    outline: none;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--blue) 30%, transparent);
+}
+
+/* Right-click context menu for file/folder nodes (Delete; New file/folder here). */
+.file-tree-menu {
+    position: fixed;
+    z-index: 9999;
+    min-width: 150px;
+    padding: 4px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.file-tree-menu-item {
+    display: block;
+    width: 100%;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text);
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+    transition: background 120ms ease;
+}
+
+.file-tree-menu-item:hover {
+    background: var(--surface-2);
+}
+
+.file-tree-menu-item.danger {
+    color: var(--danger);
+}
+
+.file-tree-menu-item.danger:hover {
+    background: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+
+.file-tree-menu-sep {
+    height: 1px;
+    margin: 4px 2px;
+    background: var(--border);
+}
+
+.inline-alert {
+    margin: 4px 6px;
+    padding: 8px 10px;
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--danger) 12%, transparent);
+    color: var(--danger);
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+/* ----------------------------------------------------------- composer: mode + board */
+
+/* Agent/Plan/Ask pill — uses the global .pill base; the dropdown reuses the global
+   .reasoning-popover / .reasoning-opt rows for a consistent look. */
+.mode-selector {
+    position: relative;
+}
+
+.mode-pill {
+    gap: 5px;
+}
+
+.mode-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--blue);
+}
+
+.mode-plan .mode-dot {
+    background: var(--amber);
+}
+
+.mode-auto .mode-dot {
+    background: var(--purple);
+}
+
+.mode-ask .mode-dot {
+    background: var(--green);
+}
+
+/* 🚀 Launch — the terminal-orchestrator mode. --fire is defined in BOTH themes
+   (App.css light + dark), so this reads correctly in dark mode too. */
+.mode-launch .mode-dot {
+    background: var(--fire);
+}
+
+/* 🔎 PR Review — the review-only mode. A teal between Ask's green and Agent's blue;
+   every input is a theme-defined token, so it reads in dark mode too. --link first
+   is the fallback for a WebView without color-mix. */
+.mode-pr-review .mode-dot {
+    background: var(--link);
+    background: color-mix(in srgb, var(--green) 50%, var(--blue));
+}
+
+.mode-pill-name {
+    font-weight: 600;
+}
+
+/* The mode popover is WIDER than the shared .reasoning-popover (196px) because
+   each of the six modes carries a one-line description and those lines must NOT
+   wrap — six modes wrapping to two lines each reads as a wall of text. The width
+   is sized to the longest sub ("Delegates to OpenCode / Claude Code / Codex in
+   live terminals") at 11px, and the sub is pinned to one line so a longer string
+   ellipsizes instead of silently re-wrapping the whole menu. If you add a mode
+   with a longer description, shorten the description — don't widen this further. */
+.mode-popover {
+    left: 0;
+    right: auto;
+    min-width: 430px;
+}
+
+.mode-popover .reasoning-opt-sub {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Reasoning-effort trigger styles are now global (KanbanChatPane.css) so the
+   shared EffortSelector component works in every pane. The .effort-popover
+   left-align override below is kept for Code's composer, which anchors it the
+   same way. */
+.effort-popover {
+    left: 0;
+    right: auto;
+}
+
+/* "Work through board" runner button (shown when a board is attached). */
+.board-run-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid color-mix(in srgb, var(--blue) 40%, var(--border));
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--blue) 10%, transparent);
+    color: var(--blue);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.board-run-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--blue) 18%, transparent);
+}
+
+.board-run-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+/* ------------------------------------------------------------------ branch picker */
+
+.branch-picker {
+    position: relative;
+    flex: 0 0 auto;
+}
+
+/* Plain-text trigger (no pill chrome) so it reads like the project selector and
+   token count beside it in the composer footer. */
+/* Branch + worktree sit side-by-side in one cluster; only the branch is a
+   button. The worktree chip is a read-only indicator. */
+.branch-cluster {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+}
+
+/* The branch chip — a clearly-clickable, accent-tinted pill (opens the branch
+   popover). Distinct from the read-only worktree chip beside it. */
+.branch-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 200px;
+    padding: 2px 7px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent, #888) 8%, transparent);
+    color: var(--text);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: color 130ms ease, border-color 130ms ease, background 130ms ease;
+}
+
+.branch-pill:hover,
+.branch-pill[aria-expanded='true'] {
+    border-color: var(--accent, var(--border-strong, var(--border)));
+    background: color-mix(in srgb, var(--accent, #888) 14%, transparent);
+    color: var(--text);
+}
+
+.branch-pill-name {
+    max-width: 130px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The worktree chip, shown to the RIGHT of the branch when the active chat is
+   isolated in its own git worktree. It's a READ-ONLY indicator (not a button,
+   not a branch) — a dashed outline + dashed left separator + muted color set it
+   apart from the clickable, accent-tinted branch chip. */
+.branch-pill-worktree {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    max-width: 160px;
+    padding: 1px 6px;
+    border: 1px solid var(--accent, currentColor);
+    border-radius: 999px;
+    color: var(--text);
+    background: color-mix(in srgb, var(--accent, #888) 10%, transparent);
+    font-size: 10.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 130ms ease, border-color 130ms ease;
+}
+
+.branch-pill-worktree:hover {
+    background: color-mix(in srgb, var(--accent, #888) 18%, transparent);
+}
+
+.branch-pill-worktree-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The ">" separator between branch and worktree in the hierarchy:
+   chat-oss > main > my-feature. Faint so the names read as the hierarchy. */
+.branch-sep {
+    color: var(--faint);
+    font-size: 11px;
+    font-weight: 500;
+    padding: 0 1px;
+    user-select: none;
+}
+
+/* The "worktree" toggle button that lives beside the branch picker, letting the
+   user isolate this chat in its own worktree (or return to the main checkout). */
+.worktree-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: color 130ms ease, border-color 130ms ease, background 130ms ease;
+    white-space: nowrap;
+}
+
+.worktree-toggle:hover:not(:disabled) {
+    color: var(--text);
+    border-color: var(--border-strong, var(--border));
+}
+
+.worktree-toggle:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.worktree-toggle.is-active {
+    color: var(--text);
+    border-color: var(--accent, currentColor);
+    background: color-mix(in srgb, var(--accent, #888) 12%, transparent);
+}
+
+/* Three-button worktree action cluster (Merge / Leave / Delete) shown when the
+   chat is inside a worktree. */
+.worktree-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+.worktree-action {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border: 1px solid var(--border-strong, var(--border));
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 9.5px;
+    font-weight: 600;
+    background: transparent;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.worktree-action:hover:not(:disabled) {
+    color: var(--text);
+    border-color: var(--border-strong, var(--border));
+}
+.worktree-action:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+.worktree-action--merge {
+    color: var(--green, #2d9d4e);
+    border-color: color-mix(in srgb, var(--green, #2d9d4e) 50%, var(--border));
+}
+.worktree-action--merge:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--green, #2d9d4e) 12%, transparent);
+}
+.worktree-action--delete {
+    color: var(--red, #d64545);
+    border-color: color-mix(in srgb, var(--red, #d64545) 50%, var(--border));
+}
+.worktree-action--delete:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--red, #d64545) 12%, transparent);
+}
+
+/* Worktree popover rows: each row is a worktree folder. A "main" tag marks the
+   repo's main checkout; a branch label shows the worktree's checked-out branch. */
+.worktree-row {
+    cursor: default;
+}
+.worktree-row-tag {
+    margin-left: 6px;
+    padding: 0 4px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--accent, #888) 16%, transparent);
+    color: var(--text);
+    font-size: 9px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+.worktree-row-branch {
+    margin-left: 6px;
+    color: var(--muted);
+    font-size: 9.5px;
+    font-weight: 500;
+}
+
+/* A worktree create/remove failure, shown inline in the composer footer. */
+.worktree-error {
+    color: var(--red, #d64545);
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 240px;
+}
+
+/* A non-fatal worktree notice (e.g. uncommitted destination work was
+   stashed+restored across a merge), shown inline in the composer footer. */
+.worktree-notice {
+    color: var(--green, #4caf50);
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 240px;
+}
+
+/* "How worktrees work" tip card — floats at the bottom-right of the chat pane,
+   above the composer, shown once after the user creates their first worktree.
+   Dismissible with the ✕ (persists dismissed in localStorage). The component
+   suppresses rendering when the right panel is open or the window is too
+   narrow, so this CSS only needs to handle position + appearance. */
+.worktree-tip {
+    position: absolute;
+    right: 14px;
+    bottom: 64px;
+    z-index: 30;
+    width: 280px;
+    padding: 12px 14px 14px;
+    border: 1px solid var(--border-strong, var(--border));
+    border-radius: 10px;
+    background: var(--bg-elevated, var(--bg));
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text);
+    animation: worktree-tip-in 0.18s ease-out;
+}
+@keyframes worktree-tip-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+.worktree-tip__close {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 20px;
+    height: 20px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1;
+    border-radius: 4px;
+    cursor: pointer;
+}
+.worktree-tip__close:hover {
+    background: var(--bg-hover, rgba(255, 255, 255, 0.06));
+    color: var(--text);
+}
+.worktree-tip__title {
+    font-weight: 700;
+    font-size: 12.5px;
+    margin-bottom: 8px;
+    padding-right: 18px;
+}
+.worktree-tip__body {
+    color: var(--muted);
+}
+.worktree-tip__row {
+    margin-top: 6px;
+}
+.worktree-tip__row b {
+    color: var(--text);
+}
+
+/* Opens UPWARD from the footer trigger (the composer sits at the bottom), aligned
+   to the trigger's left edge. */
+.branch-popover {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 0;
+    z-index: 40;
+    width: 244px;
+    max-height: 320px;
+    display: flex;
+    flex-direction: column;
+    padding: 6px;
+    border: 1px solid var(--border-strong, var(--border));
+    border-radius: 10px;
+    background: var(--elevated, var(--surface));
+    box-shadow: var(--shadow, 0 8px 24px rgba(0, 0, 0, 0.14));
+    animation: popover-in 120ms ease;
+}
+
+.branch-popover-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 8px 6px;
+}
+
+.branch-popover-title {
+    color: var(--faint);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.branch-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.branch-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.branch-row:hover:not(:disabled) {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.branch-row.is-current {
+    color: var(--text);
+    font-weight: 600;
+    cursor: default;
+}
+
+.branch-check {
+    flex: 0 0 auto;
+    width: 12px;
+    color: var(--blue);
+    font-size: 11px;
+}
+
+.branch-row-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.branch-empty {
+    padding: 8px;
+    color: var(--faint);
+    font-size: 12px;
+}
+
+.branch-sort-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+}
+
+.branch-sort-toggle button {
+    border: 0;
+    border-radius: 6px;
+    padding: 3px 9px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 11px;
+    font-family: var(--mono);
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+}
+
+.branch-sort-toggle button.active {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+/* Search/filter bar at the top of the branch list. Mirrors the create-branch
+   input's sizing so the popover reads as one family of fields. */
+.branch-search {
+    padding: 2px 4px 6px;
+}
+
+.branch-search-input {
+    width: 100%;
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 12.5px;
+}
+
+.branch-search-input:focus {
+    outline: none;
+    border-color: var(--accent, var(--border-strong, var(--border)));
+}
+
+.branch-search-input::placeholder {
+    color: var(--faint);
+}
+
+/* A managed branch row (with a delete affordance) is a row container, not a
+   single button: the switch button fills the row and the delete control sits
+   flush right. Keeps the row's hover/selection affordance on the switch. */
+.branch-row--managed {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0 2px 0 0;
+}
+
+.branch-row--managed.is-current {
+    cursor: default;
+}
+
+.branch-row-switch {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.branch-row-switch:hover:not(:disabled) {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.branch-row-switch:disabled {
+    cursor: default;
+}
+
+/* The trash-can delete button on a managed row. Quiet by default, red-tinted on
+   hover so the destructive intent is clear. */
+.branch-delete-btn {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--faint);
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+}
+
+.branch-delete-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--red, #d64545) 14%, transparent);
+    color: var(--red, #d64545);
+}
+
+.branch-delete-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+/* Inline delete confirmation (replaces the trash icon): a confirm ✓ (red) and a
+   cancel ✕, shown in place so the user confirms a destructive action without a
+   separate modal. */
+.branch-delete-confirm {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.branch-delete-confirm-go,
+.branch-delete-confirm-cancel {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+}
+
+.branch-delete-confirm-go {
+    color: var(--red, #d64545);
+}
+
+.branch-delete-confirm-go:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--red, #d64545) 16%, transparent);
+}
+
+.branch-delete-confirm-cancel {
+    color: var(--muted);
+}
+
+.branch-delete-confirm-cancel:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.branch-delete-confirm-go:disabled,
+.branch-delete-confirm-cancel:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.branch-separator {
+    height: 1px;
+    margin: 3px 4px;
+    background: var(--border-strong, var(--border));
+}
+
+.branch-new {
+    margin-top: 2px;
+    border-top: 1px solid var(--border);
+    color: var(--blue);
+    font-weight: 600;
+}
+
+.branch-error {
+    margin: 4px 2px 2px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--danger) 12%, transparent);
+    color: var(--danger);
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.branch-create {
+    display: flex;
+    gap: 6px;
+    padding: 6px 4px 2px;
+}
+
+.branch-create-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 12.5px;
+}
+
+.branch-create-go {
+    flex: 0 0 auto;
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid color-mix(in srgb, var(--blue) 45%, var(--border));
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--blue);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.branch-create-go:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+/* Attached-context row: chips on the left, the "Work through board" button pinned
+   to the right of the attached board. */
+.composer-chiprow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 2px 6px;
+}
+
+.composer-chiprow .mention-chips {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0;
+}
+
+.composer-chiprow .board-run-btn {
+    flex: 0 0 auto;
+}
+
+/* Right drawer on the Diff/Terminal tabs: hide the file tree (Editor-only). Collapse
+   its column to 0 and drop the divider; FileTree stays mounted so its state survives. */
+.code-rightpanel--full {
+    grid-template-columns: 0 minmax(0, 1fr);
+}
+
+.code-rightpanel--full .code-filetree-col {
+    border-right: 0;
+}
+
+/* Full-screen overlay keeps the file-tree column visible and an exit button fixed
+   in the top-right corner so the user can leave full-screen without hunting. */
+.code-rightpanel--fullscreen {
+    position: fixed;
+    inset: 0;
+    z-index: 26;
+    grid-template-columns: var(--code-filetree-w, 200px) minmax(0, 1fr);
+}
+
+.code-rightpanel--fullscreen .code-tabstrip {
+    padding-right: 42px;
+}
+
+/* 🔴 While the drawer is merely OPEN (not fullscreen) the tabstrip's right edge
+   IS the window's right edge, so the shell's own top-right cluster
+   (.code-window-controls-right — the four view icons, since "+ New task" hides
+   while the drawer is open) floats in the same vertical band as the tabstrip's
+   fullscreen toggle (y 5-31, see .code-fullscreen-toggle). This gutter keeps
+   them from sharing pixels: the icons occupy up to right-(10 + 124) = right-134,
+   and 148px leaves the toggle a clear 14px gap. A click aimed at "close the
+   panel" must never land on "enter full screen" instead — that is how users
+   fell into the inescapable fullscreen. Guarded by fullscreenEscape.test.ts. */
+.code-rightpanel:not(.code-rightpanel--fullscreen) .code-tabstrip {
+    padding-right: calc(var(--code-toolbar-icons-w) + 24px);
+}
+
+/* The work-area fullscreen toggle is hidden while already in fullscreen — the
+   shell-level corner exit button is the canonical control. */
+.code-shell--fullscreen .code-fullscreen-toggle {
+    display: none;
+}
+
+.code-fullscreen-exit-corner {
+    position: fixed;
+    top: 6px;
+    right: 8px;
+    /* 🔴 MUST stay above .code-rightpanel--fullscreen (z-index: 26). Both are
+       position:fixed children of the same stacking context (.code-shell is
+       position:relative with z-index:auto, so it makes none), and the panel is
+       rendered AFTER this button in CodeSection's JSX — so at an EQUAL z-index
+       the panel wins on DOM order and paints straight over the button. This
+       shipped as 26: elementFromPoint on the button's own centre returned
+       .code-tabstrip, the in-tabstrip toggle is display:none in fullscreen
+       (below), and isFullScreen persists to localStorage — so the user was
+       trapped in fullscreen on every visit to Code with no control to click.
+       Never lower this to the panel's value. Guarded by fullscreenEscape.test.ts. */
+    z-index: 30;
+    width: 28px;
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.code-fullscreen-exit-corner:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+/* Full-screen toggle inside the work-area tabstrip. */
+.code-fullscreen-toggle {
+    flex: 0 0 auto;
+    /* 🔴 Sits LEVEL with the shell's "close this panel" button beside it
+       (.code-rightpanel-toggle — "Hide editor panel" — inside
+       .code-window-controls-right at top:5px). .code-tabstrip is
+       `align-items: stretch`, but `stretch` does NOT apply to an item with a
+       DEFINITE height: it falls back to flex-start, so the bare `height: 28px`
+       that used to live here pinned the button to the STRIP's top edge
+       (y 0-28) while the close button's 26px box sat at y 5-31 — the icon read
+       as ~4px too high, which is the reported bug. Mirror the cluster's
+       geometry instead of the strip's: the same top as the cluster's, the same
+       height as the button it is level with, and an explicit
+       `align-self: flex-start` so the offset above is the only thing
+       positioning it (never the stretch fallback again). Guarded by
+       rightPanelHeaderAlign.test.ts. */
+    align-self: flex-start;
+    margin-top: 5px;
+    width: 32px;
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 4px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.code-fullscreen-toggle:hover,
+.code-fullscreen-toggle.is-active {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+/* "Work through board" confirmation modal (covers the window — it's a real action). */
+.code-confirm-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: color-mix(in srgb, var(--bg) 55%, transparent);
+    backdrop-filter: blur(1.5px);
+}
+
+.code-confirm-modal {
+    width: min(420px, 100%);
+    padding: 18px 18px 14px;
+    border: 1px solid var(--border-strong, var(--border));
+    border-radius: 14px;
+    background: var(--elevated, var(--surface));
+    box-shadow: var(--shadow, 0 12px 40px rgba(0, 0, 0, 0.18));
+    animation: popover-in 120ms ease;
+}
+
+.code-confirm-modal h2 {
+    font-size: 15px;
+    font-weight: 650;
+    color: var(--text);
+    margin-bottom: 8px;
+}
+
+.code-confirm-modal p {
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--muted);
+    margin-bottom: 16px;
+}
+
+.code-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+/* Stacked actions (the worktree-conflict prompt has 3 full-width options). */
+.code-confirm-actions--stack {
+    flex-direction: column;
+    gap: 6px;
+}
+.code-confirm-actions--stack button {
+    width: 100%;
+    text-align: center;
+}
+
+.board-run-confirm {
+    border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
+    background: var(--blue);
+    color: #fff;
+}
+
+.board-run-confirm:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--blue) 88%, #000);
+    color: #fff;
+}
+
+/* Edit-and-resend rewind confirmation: the reverted-files list, the tracked-changes
+   caveat, and the destructive confirm button (red — it deletes/overwrites files). */
+.code-confirm-files {
+    margin: 0 0 10px;
+    padding-left: 18px;
+    max-height: 160px;
+    overflow-y: auto;
+    font-size: 12px;
+    color: var(--text-2);
+}
+
+.code-confirm-files li {
+    margin: 2px 0;
+}
+
+.code-confirm-files code {
+    font-family: var(--mono);
+    font-size: 11px;
+}
+
+.code-confirm-note {
+    font-size: 11px;
+    color: var(--faint);
+}
+
+.code-confirm-danger {
+    border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+    background: var(--danger);
+    color: #fff;
+}
+
+.code-confirm-danger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--danger) 88%, #000);
+    color: #fff;
+}
+
+/* ── "+" context popover: root menu with drill-down search views ── */
+
+.mention-popover-plus {
+    width: min(320px, 100%);
+    max-height: 340px;
+}
+
+.plus-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.mention-row-drill {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    padding-right: 8px;
+}
+
+.mention-row-drill .mention-row-name {
+    flex: 1 1 auto;
+}
+
+.mention-row-chevron {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    color: var(--muted);
+    margin-left: auto;
+}
+
+.plus-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    /* The popover caps its height (max-height 340px) and is a flex column, so this
+       list gets shrunk to fit. `min-height: 0` lets it shrink below its content
+       height and `overflow-y: auto` then scrolls the rows within its own bounds —
+       otherwise the rows below the fold are clipped by overflow:hidden and are
+       unreachable (no scrollbar appears on the popover either). */
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.plus-list-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 6px 8px;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.plus-back {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.plus-back:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.plus-search {
+    margin: 2px 4px 6px;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+}
+
+.plus-search::placeholder {
+    color: var(--muted);
+}
+
+.mention-row-project {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+}
+
+.mention-row-project .mention-row-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    color: var(--muted);
+}
+
+.mention-row-project .mention-row-body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.mention-row-project .mention-row-name,
+.mention-row-project .mention-row-meta {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ── Code | Create sidebar mode toggle ────────────────────────────────────────
+   A two-button segmented control at the TOP of the Code sidebar, above "New
+   chat" — mirroring the old Apps app's two top-nav options. Each option shows
+   an icon to the LEFT of its word; the active one is highlighted. Only the Code
+   section renders this (other dock apps use CodeSidebar without it). */
+.code-sidebar-mode-toggle {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    gap: 4px;
+    margin: 0 2px 8px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--surface-2);
+}
+.code-sidebar-mode-item {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    border: none;
+    border-radius: 7px;
+    padding: 6px 4px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.code-sidebar-mode-item svg {
+    flex: none;
+    opacity: 0.7;
+}
+.code-sidebar-mode-item:hover:not(:disabled):not(.active) {
+    background: var(--surface);
+}
+/* The SELECTED view reads full-strength: raised surface, solid text, accent icon.
+   🔴 The selected tab is ALSO `disabled` (you cannot switch to the view you are
+   already in), so opacity is pinned here and the :disabled rule below deliberately
+   does NOT touch opacity. Dimming on :disabled is what inverted this control — it
+   has equal specificity to `.active` and came later in the cascade, so the CURRENT
+   view rendered at 50% while the other one stayed solid, i.e. exactly backwards.
+   Keep the two concerns separate (state = opacity here, affordance = cursor below)
+   so this can't silently re-invert if the rules are ever reordered. */
+.code-sidebar-mode-item.active {
+    background: var(--surface);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    color: var(--text);
+    opacity: 1;
+}
+.code-sidebar-mode-item.active svg {
+    opacity: 1;
+    color: var(--accent);
+}
+/* The OTHER view — the clickable one — recedes. */
+.code-sidebar-mode-item:not(.active) {
+    opacity: 0.55;
+}
+.code-sidebar-mode-item:disabled {
+    cursor: default;
+}
+
+/* ── Create mode 3-column layout ──────────────────────────────────────────────
+   In Create mode the shell swaps from Code's "overlay sidebar + centered chat +
+   right drawer" to the old Create app's "in-screen sidebar | resizable chat |
+   live preview". The sidebar becomes part of the grid flow (grid-column 1, NOT
+   an absolute overlay), the chat sits flush to its right at the resizable
+   --code-create-chat-w width, and the preview fills the rest. The chat is NOT
+   centered here — that's a Code-mode-only concern. */
+.code-shell--create {
+    /* In-screen sidebar (300px) | resizable chat | preview (fills the rest).
+       --code-create-chat-w is set inline from CodeSection (drag the handle to
+       resize); forced to 0 when the chat is hidden. The sidebar track collapses
+       to 0 when the project section is toggled off. The preview keeps a
+       minimum width (--code-create-preview-min) instead of shrinking to 0:
+       that way, when the three columns' total exceeds the viewport, the shell
+       overflows and scrolls horizontally (see overflow-x below) rather than
+       collapsing the preview to nothing — so wide layouts stay reachable by
+       scrolling right. On a wide window the 1fr still fills the leftover
+       space, so the default layout is unchanged. */
+    --code-create-sidebar-w: 300px;
+    --code-create-preview-min: 360px;
+    grid-template-columns: var(--code-create-sidebar-w) var(--code-create-chat-w, 440px) minmax(var(--code-create-preview-min), 1fr);
+    /* Allow the 3-column layout to scroll horizontally when the columns' total
+       width exceeds the viewport (e.g. the chat column is widened to its 760px
+       max on a narrower window, or the window itself is small). The preview's
+       minmax(--code-create-preview-min, 1fr) keeps it from collapsing to 0, so
+       the overflow is real and there IS something to scroll to. overflow-y
+       stays hidden so the shell keeps its bounded height — the inner chat
+       thread and the preview iframe each own their own vertical scroll — while
+       overflow-x becomes a scroll track for the wide content. Scoped to
+       Create mode only; Code mode's overlay-sidebar + centered-chat shell is
+       unaffected. */
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+/* The sidebar is IN-SCREEN in Create mode — part of the layout flow, not the
+   floating absolute overlay Code mode uses. The base float rule above is now
+   scoped with :not(.code-shell--create) so it never applies here; this simpler
+   override just lands the sidebar in grid-column 1 and neutralizes any float
+   offsets so it pushes the chat to its right (the chat is no longer behind it).
+   Keep the same chrome (bg, padding) as Code mode. */
+.code-shell--create .code-sidebar {
+    position: relative;
+    top: auto;
+    left: auto;
+    bottom: auto;
+    grid-column: 1;
+    z-index: auto;
+    width: auto;
+    border-radius: 0;
+    box-shadow: none;
+}
+/* Drop the narrow-window elevation shadow in Create mode (the sidebar is
+   in-flow, not floating, so there's no overlap to lift it above). The base
+   media-query rule is already :not(.code-shell--create), so this is a
+   belt-and-suspenders reset. */
+@media (max-width: 1360px) {
+    .code-shell--create .code-sidebar {
+        border-radius: 0;
+        box-shadow: none;
+    }
+}
+
+/* Project section (sidebar) toggled OFF: collapse its grid track to 0 and hide
+   the sidebar (never unmounted — keeps scroll state). The chat + preview expand
+   to fill the space. */
+.code-shell--create-sidebar-hidden {
+    --code-create-sidebar-w: 0px;
+}
+.code-shell--create-sidebar-hidden .code-sidebar {
+    opacity: 0;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+/* The chat pane sits in the MIDDLE column (grid-column 2) at the resizable
+   width. Override the Code-mode grid-column:2 placement only where needed —
+   it's already column 2, but in Create mode it must NOT center its content
+   (Code centers chat content; Create flushes it left). The wrapper carries a
+   --create class so CodeChatPane's centered-content rule can be relaxed. */
+.code-chat-pane-wrapper--create {
+    grid-column: 2;
+}
+
+/* Chat toggled OFF: collapse its grid track to 0 and hide the pane (kept
+   mounted so a live run survives). The preview fills the remaining space. */
+.code-shell--create-chat-hidden {
+    --code-create-chat-w: 0px;
+}
+.code-chat-pane-wrapper--create-hidden {
+    opacity: 0;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+/* While dragging the Create resize handle, drop the column transition. */
+.code-shell--create-resizing {
+    transition: none;
+}
+
+/* Full-screen preview: the preview expands to fill the ENTIRE shell, hiding the
+   sidebar + chat. The preview section (grid-column 3) spans all columns. */
+.code-shell--create-preview-fullscreen {
+    grid-template-columns: 0 0 1fr;
+}
+.code-shell--create-preview-fullscreen .code-sidebar,
+.code-shell--create-preview-fullscreen .code-chat-pane-wrapper,
+.code-shell--create-preview-fullscreen .code-create-resize,
+.code-shell--create-preview-fullscreen .code-window-controls-right,
+.code-shell--create-preview-fullscreen .window-controls {
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* 🔴 Bug fix: in Create mode the live preview's titlebar (the ".create-preview-
+   titlebar" with the app's name / "Preview" label, defined in apps.css) becomes
+   the window's TOP-LEFT strip whenever the preview is the leftmost column — the
+   full-screen preview state, OR the sidebar+chat-both-hidden state. On macOS
+   the traffic-light buttons (close/minimize/maximize) sit ~12-70px in from the
+   left edge and overlap that label — exactly the bug the OLD CreateSection's
+   ".create-fullscreen-bar" fixed with padding-left:86px. The absorbed-into-Code
+   layout dropped that bar, so the label hid behind the lights again. Restore the
+   clearance by padding the preview titlebar's left edge past them.
+   - Full-screen preview: only the traffic lights overlap (the floating
+     .window-controls cluster is hidden in this state), so 86px clears them.
+   - Both sidebar AND chat hidden (not full-screen): the .window-controls
+     show/hide cluster is STILL visible over the top-left, so we clear the
+     traffic lights (macOS) AND the toggle cluster (all OSes — Windows/Linux
+     have no lights but the cluster sits at left:10px there).
+   Default Create layout (sidebar + chat shown) is untouched: the preview is
+   the right column there, so none of these state classes apply and the label
+   stays flush left of the preview as before. */
+.tauri.platform-macos .code-shell--create-preview-fullscreen .create-preview-titlebar {
+    padding-left: 86px;
+}
+/* In full-screen preview the floating "Exit" control sits at the titlebar's
+   top-right corner (right:12px, ~80px wide). Reserve that space on the
+   titlebar's right edge so its reload button isn't hidden underneath it. */
+.code-shell--create-preview-fullscreen .create-preview-titlebar {
+    padding-right: 96px;
+}
+/* 🔴 Bug fix: in Create mode the floating top-right cluster (refresh preview +
+   Publish + fullscreen — .code-window-controls-right at top:5px right:10px,
+   z-index:20) floats directly OVER the preview titlebar's right edge, covering
+   the titlebar's own reload/fullscreen buttons behind the opaque Publish
+   button. Pad the titlebar's right edge past the cluster so its buttons stay
+   visible and clickable, to the LEFT of the floating Publish button — mirrors
+   .code-chat-titlebar { padding-right: 170px }. 200px clears the widest
+   cluster state ("Publishing…" ≈ 187px from the window's right edge). The
+   full-screen preview state is excluded: the cluster is hidden there, so only
+   the floating exit button needs clearing (the 96px rule above). */
+.code-shell--create:not(.code-shell--create-preview-fullscreen) .create-preview-titlebar {
+    padding-right: 200px;
+}
+.code-shell--create-sidebar-hidden.code-shell--create-chat-hidden:not(.code-shell--create-preview-fullscreen) .create-preview-titlebar {
+    /* Non-macOS: clear the floating window-controls cluster (left:10px + two
+       30px buttons). macOS overrides this below to also clear the traffic lights. */
+    padding-left: 80px;
+}
+.tauri.platform-macos .code-shell--create-sidebar-hidden.code-shell--create-chat-hidden:not(.code-shell--create-preview-fullscreen) .create-preview-titlebar {
+    /* macOS: clear the traffic lights (~70px) AND the .window-controls cluster
+       (left:90px + two 30px buttons ≈ 152px). */
+    padding-left: 160px;
+}
+
+/* Create mode right panel (the live .aip preview) ────────────────────────────
+   Pinned to grid-column 3 so it fills the right column. The preview
+   (CreatePreview) lives in apps.css; this just lands the section in the grid. */
+.code-create-canvas {
+    grid-column: 3;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    /* Position context for the fullscreen-exit corner button. */
+    position: relative;
+}
+.code-create-canvas .create-preview {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+/* Full-screen preview: the canvas lifts out of the grid and becomes a fixed
+   full-window overlay so the live .aip preview reliably fills the ENTIRE app
+   window (above the sidebar, chat, top-bar clusters, and bottom dock). The
+   grid-based "span all columns + hide siblings via opacity" approach was fragile
+   — under WKWebView the grid row + overflow-x:auto interaction collapsed the
+   preview stage to 0 height (the dark canvas background showed through = black
+   screen) and the absolutely-positioned exit control landed at the bottom.
+   A fixed overlay sidesteps all of that: the shell's grid no longer drives the
+   canvas size, so the preview's flex chain (canvas → .create-preview → stage →
+   iframe container) resolves against the real viewport and fills it top to
+   bottom, keeping the titlebar at the top where it belongs. The shell STILL
+   carries .code-shell--create-preview-fullscreen (set in JSX), so the macOS
+   traffic-light titlebar padding fix below keeps applying. */
+.code-create-canvas--fullscreen {
+    position: fixed;
+    inset: 0;
+    z-index: 150;
+    grid-column: auto;
+    background: var(--bg);
+}
+.code-create-publish {
+    margin-right: 6px;
+}
+
+/* Create mode: the Publish to Store button sits next to the local Publish —
+   the same control with secondary emphasis, because submitting to the Store is
+   the heavier, rarer action (a charged review + a public listing). Compound
+   selectors so the override wins over `.create-publish` (apps.css) whatever
+   the stylesheet order is — equal-specificity overrides are order-fragile. */
+.create-publish.code-create-store-publish {
+    background: transparent;
+    color: var(--accent);
+}
+.create-publish.code-create-store-publish:hover:not(:disabled) {
+    background: var(--surface-2);
+    filter: none;
+}
+
+/* Create mode: the Store publish wizard must sit ABOVE the live-preview
+   fullscreen overlay (z-index 150 above). The dialog's own z-60 is sized for
+   the Apps section's stack; without this lift, opening the wizard while the
+   preview is full-screen buries it invisibly. Compound selector for the same
+   order-independence reason as the button above. */
+.store-modal-backdrop.code-create-store-modal {
+    z-index: 200;
+}
+
+/* Create mode: the resize handle on the chat column's RIGHT edge. Drag to
+   widen/narrow the chat (clamped in JS); double-click resets to default. It
+   sits at the chat/preview boundary (left = the chat width). Hidden when the
+   chat is hidden or in fullscreen preview. Mirrors the old CreateSection's
+   .create-pane-resize. */
+.code-create-resize {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    /* The chat starts after the in-screen sidebar; place the handle at the
+       chat's right edge = sidebar width + chat width. */
+    left: calc(var(--code-create-sidebar-w, 300px) + var(--code-create-chat-w, 440px));
+    width: 10px;
+    transform: translateX(-5px);
+    z-index: 9;
+    cursor: col-resize;
+}
+.code-create-resize::after {
+    content: "";
+    position: absolute;
+    top: 14px;
+    bottom: 14px;
+    left: 4px;
+    width: 2px;
+    border-radius: 2px;
+    background: transparent;
+    transition: background 120ms ease;
+}
+.code-create-resize:hover::after,
+.code-create-resize.dragging::after {
+    background: var(--accent);
+}
+/* No handle when the chat is hidden (nothing to resize). */
+.code-shell--create-chat-hidden .code-create-resize {
+    display: none;
+}
+
+/* Transparent shield shown ONLY while dragging the Create resize handle. It
+   sits above the live-preview <iframe> (a native WKWebView that otherwise
+   captures the mouse and freezes the drag). */
+.code-create-resize-shield {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    cursor: col-resize;
+}
+
+/* Full-screen preview EXIT control — a clear, always-visible button pinned to
+   the TOP-RIGHT corner of the fullscreen overlay so the user can leave the
+   full-preview state. Sits above the preview titlebar + iframe (z-index 30,
+   inside the fixed overlay which is z-index 150) and clears the macOS traffic
+   lights on the left via the titlebar padding fix, so it never collides with
+   window chrome. Mirrors the Code-mode fullscreen-exit corner. */
+.code-create-fullscreen-exit {
+    position: absolute;
+    top: 6px;
+    right: 12px;
+    z-index: 30;
+    width: auto;
+    height: 30px;
+    padding: 0 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+.code-create-fullscreen-exit:hover {
+    background: var(--surface-2);
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Create mode: "Create new project" modal
+   Reuses the shared .modal / .modal-overlay / .modal-cancel / .modal-save
+   chrome from App.css; these rules add the form field layout only. */
+.code-newproject-modal {
+    width: min(100%, 480px);
+}
+
+.code-newproject-body {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 18px 20px;
+    overflow-y: auto;
+}
+
+.code-newproject-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.code-newproject-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-2);
+}
+
+.code-newproject-input {
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 9px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+    font-family: inherit;
+}
+.code-newproject-input:focus {
+    outline: none;
+    border-color: var(--blue);
+}
+.code-newproject-input:disabled {
+    opacity: 0.6;
+}
+.code-newproject-input[readonly] {
+    color: var(--muted);
+    cursor: default;
+}
+
+.code-newproject-hint {
+    font-size: 11px;
+    color: var(--faint);
+    line-height: 1.4;
+}
+
+.code-newproject-folder-row {
+    display: flex;
+    gap: 8px;
+}
+.code-newproject-folder-path {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.code-newproject-pick {
+    flex: 0 0 auto;
+}
+
+.code-newproject-error {
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(220, 38, 38, 0.12);
+    color: var(--danger, #dc2626);
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.code-newproject-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 0 20px 18px;
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Create mode: orchestrator pill relocated to the BOTTOM of the left sidebar.
+   In Create mode the live preview is on the right, so the orchestrator + its
+   sub-agent nodes move out of the top-right corner into the sidebar's lower
+   half. The sidebar becomes a two-region column: the projects list (scrollable,
+   flex: 1) on top, the orchestrator section (flex: none) on the bottom. The
+   bottom section is hidden when the orchestrator isn't active (no sub-agents),
+   so the projects list takes the full height — exactly like Code mode. */
+
+/* The sidebar's own column layout is already flex column (see .code-sidebar).
+   In Create mode with an active orchestrator, .code-sidebar--create-orch adds
+   the bottom region; the projects nav (flex: 1 1 auto) already shrinks to make
+   room because the orch region is flex: 0 0 auto. */
+.code-sidebar--create-orch .code-projects {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+/* The bottom orchestrator region. Mirrors the OrchestratorBar's glass card but
+   inline in the sidebar, so it doesn't float over the chat/preview. */
+.code-sidebar-orch {
+    flex: 0 0 auto;
+    min-height: 0;
+    max-height: 45%;
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--border);
+    padding: 8px 4px 4px;
+    overflow: hidden;
+}
+/* Let the inner OrchestratorBar fill this region and drop its corner-pin
+   positioning so it sits inline. !important overrides the bar's inline style
+   (it sets top/maxHeight/height based on its top-right-corner layout when a
+   transcript is open) — in the sidebar we want it to fill the region instead. */
+.code-sidebar-orch .orchestrator-bar {
+    position: relative !important;
+    top: auto !important;
+    right: auto !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: none !important;
+    height: auto !important;
+    pointer-events: auto !important;
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Create mode: bottom-docked terminal panel + sidebar terminal toggle.
+
+   The terminal appears from the BOTTOM of the screen (not the left/right
+   drawer Code uses): the sidebar/chat/preview sit in grid row 1 (the existing
+   3-column Create grid), and the terminal spans ALL columns in a second grid
+   row at the bottom. Its height is the --code-create-term-h custom property
+   (set inline from CodeSection; resizable by dragging the panel's top edge).
+   It reuses the same .code-terminal-host / .code-terminal-xterm styles as
+   Code's right-drawer terminal, so the xterm fit + theming line up. */
+
+/* When the Create terminal is open, add a second bounded grid row for it so the
+   sidebar/chat/preview keep the remaining height in row 1. Without this the
+   single-row grid would let the terminal section grow to content and the
+   preview/chat above would lose their bounded height. */
+.code-shell--create.code-shell--create-terminal-open {
+    grid-template-rows: minmax(0, 1fr) var(--code-create-term-h, 260px);
+}
+/* While dragging the terminal's resize handle, drop the row transition so the
+   height tracks the pointer without animating. */
+.code-shell--create.code-shell--create-terminal-resizing {
+    transition: none;
+}
+/* Match the xterm's own dark background so the host has no light seam in dark
+   mode (the xterm theme is #0d0d0d — see useCodeSession TERMINAL_DARK_THEME).
+   Light mode keeps the #ffffff fallback, matching the existing Code terminal. */
+:root[data-theme='dark'] .code-create-terminal,
+:root[data-theme='dark'] .code-create-terminal .code-terminal-host {
+    --code-term-bg: #0d0d0d;
+}
+
+/* The terminal section spans all 3 Create columns and sits in grid row 2.
+   On open it slides up from the bottom of the screen (the grid's bottom edge),
+   so the terminal "appears from the bottom" rather than snapping in — matches
+   the user request. The slide is a one-shot entrance animation (keyframes)
+   keyed off the .is-open class; closing collapses the grid row instantly via
+   display:none (see below), which is the correct no-spurious-row behavior. */
+@keyframes code-create-terminal-slide-up {
+    from {
+        transform: translateY(100%);
+    }
+    to {
+        transform: translateY(0);
+    }
+}
+.code-create-terminal.is-open {
+    animation: code-create-terminal-slide-up 180ms ease;
+}
+.code-create-terminal {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--code-term-bg, #ffffff);
+    border-top: 1px solid var(--border);
+}
+/* Collapsed: take the panel entirely out of the grid flow (display:none, not
+   height:0) so it doesn't create a spurious implicit grid row 2 when the shell
+   has no --create-terminal-open class (single-row grid). The Terminal view
+   stays mounted — the xterm just parks back in useCodeSession's off-screen
+   holder (on detach) and re-attaches when reopened, exactly like Code's
+   WorkArea hiding the terminal host with display:none on a non-active tab. */
+.code-create-terminal:not(.is-open) {
+    display: none;
+}
+
+/* The drag handle on the panel's TOP edge. A thin, full-width strip that
+   switches to a row-resize cursor on hover. */
+.code-create-terminal-resize {
+    flex: 0 0 auto;
+    height: 6px;
+    margin-bottom: -3px;
+    cursor: row-resize;
+    background: transparent;
+    position: relative;
+    z-index: 1;
+}
+.code-create-terminal-resize:hover,
+.code-create-terminal-resize.dragging {
+    background: var(--blue, #2f6fed);
+    opacity: 0.35;
+}
+
+/* Terminal header: a label on the left, a close button on the right. Mirrors the
+   strip above Code's right-drawer terminal tab. */
+.code-create-terminal-header {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 30px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface, var(--bg-sidebar));
+    user-select: none;
+}
+.code-create-terminal-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted, #888);
+}
+.code-create-terminal-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted, #888);
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+}
+.code-create-terminal-close:hover {
+    background: var(--surface-2, rgba(0, 0, 0, 0.06));
+    color: var(--text, #1f2328);
+}
+
+/* The terminal host fills the remaining panel height. Reuses .code-terminal-host
+   (defined above) for the bg + height:100% box the xterm fits into. The inner
+   .code-terminal-xterm padding + sizing is already correct for both modes. */
+.code-create-terminal .code-terminal-host {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+/* ── Sidebar terminal toggle (Create mode) ───────────────────────────────────
+   Pinned to the bottom-left of the left files sidebar. A single icon button
+   that toggles the bottom terminal (mirrors ⌘J). "Active" (lit) while the
+   terminal is open. Sits below the orchestrator region (when present) and the
+   projects nav. */
+.code-sidebar-terminal-toggle {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    padding-top: 2px;
+}
+.code-sidebar-terminal-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted, #888);
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+}
+.code-sidebar-terminal-btn:hover {
+    background: var(--surface-2, rgba(0, 0, 0, 0.06));
+    color: var(--text, #1a1a1a);
+}
+.code-sidebar-terminal-btn.is-active {
+    background: var(--surface, var(--bg-sidebar));
+    color: var(--blue, #2f6fed);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+/* ── 🚀 Launch mode 3-column layout ───────────────────────────────────────────
+   Launch swaps the shell from Code's "overlay sidebar + centered chat + right
+   drawer" to "in-screen sidebar | a SMALLER chat | a LARGER terminals panel".
+   The proportions are the point: the chat directs the work, the terminals ARE
+   the work, so the terminals get the room.
+
+   🔴 The Code-mode layout classes (--sidebar-collapsed / --right-open /
+   --fullscreen / --resizing) are gated OFF in Launch mode in CodeSection, for
+   the same reason they are gated off in Create: they describe a different shell,
+   and letting them bleed across is what produced the "chat renders behind the
+   sidebar" / "wrong grid template" class of bug documented on the Create rules
+   above. Launch owns its own --launch-* classes only. */
+.code-shell--launch {
+    /* In-screen sidebar (300px) | the chat at its resizable width | terminals
+       filling the rest with a real minimum. The minimum is what keeps this from
+       degrading into "a chat with a sliver of terminal" on a narrow window: when
+       the three columns no longer fit, the shell scrolls horizontally instead of
+       crushing the panel to nothing (same trade-off, and same reasoning, as
+       Create's --code-create-preview-min).
+
+       🔴 --code-launch-terminals-min MUST equal LAUNCH_MIN_TERM_W in
+       code/launchLayout.ts (320px) — the terminal floor is this pair of numbers
+       expressed twice, and launchLayout.test.ts reads this file and fails if
+       they diverge. It was an independent 420px, which silently capped how far
+       right the chat could be dragged: the TS clamp would allow a width the
+       grid then refused, so the shell scrolled horizontally instead. The floor
+       is deliberately the same as the CHAT's minimum, so the chat can be
+       widened until the terminals are exactly as narrow as the chat may be. */
+    --code-launch-sidebar-w: 300px;
+    --code-launch-terminals-min: 320px;
+    grid-template-columns:
+        var(--code-launch-sidebar-w)
+        var(--code-launch-chat-w, 380px)
+        minmax(var(--code-launch-terminals-min), 1fr);
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+/* The sidebar is IN-SCREEN here (grid column 1), not the floating overlay Code
+   mode uses — the base float rule is scoped :not(.code-shell--launch) above. */
+.code-shell--launch .code-sidebar {
+    position: relative;
+    top: auto;
+    left: auto;
+    bottom: auto;
+    grid-column: 1;
+    z-index: auto;
+    width: auto;
+    border-radius: 0;
+    box-shadow: none;
+}
+@media (max-width: 1360px) {
+    .code-shell--launch .code-sidebar {
+        border-radius: 0;
+        box-shadow: none;
+    }
+}
+
+/* Sidebar hidden (the window-controls toggle): collapse its track. The sidebar
+   is never unmounted — that would lose its scroll position and its collapsed
+   project sections. */
+.code-shell--launch-sidebar-hidden {
+    --code-launch-sidebar-w: 0px;
+}
+.code-shell--launch-sidebar-hidden .code-sidebar {
+    opacity: 0;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+/* The chat sits in the middle column and, like Create, does NOT center its
+   content — centering is a Code-mode concern and looks wrong in a 380px column. */
+.code-chat-pane-wrapper--launch {
+    grid-column: 2;
+}
+
+/* While dragging the chat/terminals divider, drop the column transition so the
+   width tracks the pointer instead of lagging behind it by 180ms. */
+.code-shell--launch-resizing {
+    transition: none;
+}
+
+/* The chat sits between the in-screen sidebar and the terminals, so flank it with
+   separators on both sides — the sidebar is in-flow here, not floating. Same
+   treatment as Create's chat column. */
+.code-shell--launch .code-chat-pane {
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+}
+.code-shell--launch-sidebar-hidden .code-chat-pane {
+    border-left: none;
+}
+
+/* The floating top-right cluster ("+ New task") sits over the TERMINALS panel
+   (grid column 3), not over this chat pane, so the titlebar does not need the
+   170px it reserves in Code mode — drop it so "Copy chat" sits flush against the
+   panel's left edge, matching Create. */
+.code-shell--launch .code-chat-titlebar {
+    padding-right: 4px;
+}
+
+/* Worktrees view in Launch mode: WorktreesPage is pinned to grid-column 2 by its
+   own CSS, but column 2 here is the narrow chat track. Span it across the shell
+   and hide the in-screen sidebar + terminals, exactly as Create mode does. */
+/* 🔴 In the Worktrees state the launch shell collapses to ONE full-size cell.
+   Keeping the 3-column template there did two visible things: its minimums
+   (300 sidebar + 380 chat + 420 terminals) add up to more than a normal window,
+   so the shell grew a horizontal scrollbar the page inherited; and the page did
+   not fill the height. The panes are already hidden in this state, so there is
+   nothing left for the columns to size. */
+.code-shell--launch.code-shell--worktrees {
+    /* One full-width cell. This only works because the panes below are
+       display:none — while they were merely invisible they stayed pinned to
+       columns 2 and 3 and re-created those tracks as IMPLICIT columns, so the
+       template collapse silently did nothing. With them gone, the page gets the
+       whole shell and the horizontal scrollbar (the 300+380+420 minimums adding
+       up past a normal window) goes with it. */
+    grid-template-columns: 1fr;
+    overflow: hidden;
+}
+
+/* 🔴 The hidden panes must leave the LAYOUT, not just become invisible.
+   `opacity: 0` is what Code mode uses, and it is right THERE because Code's
+   sidebar is position:absolute — out of flow, so it never creates a track. In
+   Launch (and Create) the panes are in-flow grid items pinned to columns 2 and
+   3, so an invisible-but-present pane still forces those tracks to exist: the
+   page ended up 581px wide in a 1031px shell, and the panes pushed themselves
+   into an implicit ROW 2 that ate 301px of the height. Collapsing the template
+   to `1fr` does NOT help — an explicitly-placed child creates implicit columns
+   regardless. display:none is the only thing that actually removes them.
+   Safe here: React keeps them mounted, each terminal's xterm lives in the
+   runtime (not in this DOM), and fitTerminal already no-ops on an unmeasurable
+   host, so returning from Worktrees re-fits via the ResizeObserver. */
+.code-shell--launch.code-shell--worktrees .code-sidebar,
+.code-shell--launch.code-shell--worktrees .code-chat-pane-wrapper,
+.code-shell--launch.code-shell--worktrees .launch-panel,
+.code-shell--launch.code-shell--worktrees .code-launch-resize {
+    display: none;
+}
+
+.code-shell--launch.code-shell--worktrees .wt-page {
+    grid-column: 1 / -1;
+    /* 🔴 grid-ROW 1 as well, not just the column span. The shell's other three
+       children (sidebar, chat, terminals) already occupy row 1's three columns,
+       so a child spanning 1/-1 cannot fit beside them and the grid opens an
+       IMPLICIT row 2 for it. `grid-template-rows: minmax(0,1fr)` only sizes row
+       1, so row 1 kept its full height (the hidden panes are opacity:0, which
+       still occupies layout) and the page rendered underneath it — the "tons of
+       top padding" bug. Pinning the row makes it overlay row 1 instead. */
+    grid-row: 1;
+}
+
+/* The divider between the chat and the terminals. Positioned exactly like
+   Create's .code-create-resize — ABSOLUTE at (sidebar width + chat width), not a
+   grid cell. A grid-placed handle would have to share column 3 with the
+   terminals panel, and the two would fight over the track. .code-shell is
+   position:relative, so this anchors to the shell. */
+.code-launch-resize {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--code-launch-sidebar-w, 300px) + var(--code-launch-chat-w, 380px));
+    width: 10px;
+    transform: translateX(-5px);
+    z-index: 9;
+    cursor: col-resize;
+}
+.code-launch-resize::after {
+    content: "";
+    position: absolute;
+    top: 14px;
+    bottom: 14px;
+    left: 4px;
+    width: 2px;
+    border-radius: 2px;
+    background: transparent;
+    transition: background 120ms ease;
+}
+.code-launch-resize:hover::after,
+.code-launch-resize.dragging::after {
+    background: var(--accent);
+}
+/* The Worktrees page covers the shell; its handle would float over it. */

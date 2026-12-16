@@ -1,0 +1,1904 @@
+/* ChatOSS platform component stylesheet — v2.
+   ============================================================================
+   Injected as <style data-chatoss-ui> into EVERY .aip app frame, right after
+   the tokens and BEFORE the app's own stylesheet:
+
+       appTheme.css  (tokens)  →  appUi.css  (THIS FILE)  →  the app's own CSS
+
+   So an app can override anything here simply by styling the same selector in
+   its own CSS — nothing is namespaced behind a wrapper class, and nothing uses
+   !important except the one `[hidden]` rule below.
+
+   WHY THIS FILE EXISTS: a built-in ChatOSS section is ~4,500 lines of CSS; a
+   .aip app used to get 12 CSS variables, so apps looked nothing like the OS
+   around them. This is the built-in sections' visual language — extracted from
+   src/App.css, src/code/code.css, src/kanban/*.css, src/connect/connect.css,
+   src/drive/drive.css, src/models/models.css and src/docs/docs.css, with their
+   ACTUAL sizes, radii and greys — expressed as semantic classes a plain-HTML
+   app can use. Every colour comes from an appTheme.css token, so light/dark
+   and any future retheme come for free.
+
+   ── THE LOOK, IN ONE PARAGRAPH ────────────────────────────────────────────
+   Near-white ground (#fff in light — panes are separated by 1px hairlines at
+   10% black, never by grey fills). Small type: 13px for controls and rows,
+   14.5px for prose, 11px monospace for status lines. Generous whitespace.
+   Colour is rare: the accent is near-black (near-white in dark), status
+   colours appear only as ~13% tints behind same-hue text. Selection is a soft
+   grey fill (--surface-2), never a saturated highlight. Corners are soft:
+   7px on buttons, 10px on rows/inputs, 14px on cards, 18px on the composer,
+   999px on pills.
+
+   ── THE CLASS VOCABULARY ──────────────────────────────────────────────────
+   Shell / layout
+     .app-shell            OS layout: sidebar | main | aside (300 | 1fr | 320)
+     .app-shell--two       …without the right pane (sidebar | main)
+     .app-shell--plain     …single column (main only)
+     .app-shell--collapsed …sidebar hidden (the collapse toggle's other state)
+     .app-sidebar          left chrome column; hairline on its right edge
+     .app-sidebar-top      absolute top-left strip that holds the collapse toggle
+     .app-sidebar-toggle   the 30px borderless panel-collapse icon button
+     .app-sidebar-title    the sidebar's own heading ("Your servers", "Files")
+     .app-sidebar-count    the small grey count pill beside that heading
+     .app-sidebar-sub      one or two muted lines under the heading
+     .app-sidebar-label    small uppercase group label ("CHATOSS APPS")
+     .app-sidebar-scroll   the scrolling middle of the sidebar
+     .app-sidebar-foot     muted explainer pinned to the sidebar's bottom
+     .app-main             centre column: the app's primary surface
+     .app-aside            right pane (detail / inspector), hairline on the left
+     .app-titlebar         slim top strip of a column (title + actions)
+     .app-title            the title text in an .app-titlebar
+     .app-body             scrolling content region of a column
+     .app-footer           bottom bar of a column
+     .toolbar              horizontal strip of controls, hairline underneath
+     .spacer               flex filler that pushes what follows to the far end
+     .row .col             bare flex helpers (row: centred, gap 8; col: stacked)
+
+   Sidebar menu — the flat icon+label menu every section opens with
+     .sidebar-menu         the container (1px gaps, no card, no borders)
+     .sidebar-menu-row     one 34px row: icon + label; .is-selected for current
+     .sidebar-menu-icon    the 18px icon cell (thin line icons, 16px svg)
+
+   Content pane
+     .page                 centred reading column for a content pane
+     .page-title           its h1 (24px/700, tight tracking)
+     .page-lede            the paragraph under it (muted, max 640px)
+     .section-title        a group heading inside .page (15px/600)
+     .section-note         the small faint note beside a .section-title
+     .grid                 responsive card grid (auto-fill, min 260px)
+
+   Buttons
+     .btn                  default button (hairline + surface, 30px)
+     .btn-primary          the one committing action (--accent)
+     .btn-danger           destructive action
+     .btn-ghost            borderless, for low-emphasis actions
+     .btn-sm               compact height (24px)
+     .btn-icon             square icon-only button
+     .btn-row              horizontal group of buttons
+     .text-btn             borderless plain-text control (the "No project ⌄" kind)
+     .caret                the ⌄ glyph (or an SVG chevron) in a dropdown trigger
+     .seg                  SEGMENTED TOGGLE: grey track, raised active pill
+     .seg--sm              …the compact monospace variant ("Recent | A–Z")
+     .seg-item             one option; add .is-active to the current one
+     .switch               <input type="checkbox" class="switch"> as a green toggle
+
+   Forms
+     .field                label + control + hint, stacked
+     .field-row            …laid out as a row (label left, control right)
+     .label                a field's label
+     .hint                 a field's helper text
+     .input .textarea .select
+                           explicit classes; bare <input>/<textarea>/<select>
+                           are styled too, so plain HTML looks right unstyled
+     .checkbox             checkbox/radio + label on one line
+     .search               <label class="search"> wrapping a glyph + bare input
+
+   Lists + tables
+     .list                 vertical list container
+     .list-row             a row; add .is-selected for the current one
+     .list-row-title       primary text in a row
+     .list-row-meta        secondary text in a row
+     .table                <table class="table"> — uppercase heads, hover rows
+
+   Chat
+     .chat                 scrolling transcript column, centred on --content-w
+     .msg                  one message row (add .user / .assistant as hooks —
+                           the LOOK comes from .bubble vs .msg-body inside)
+     .msg-role             the small monospace "You" / app-name label above it
+     .bubble               the user's prompt card
+     .msg-body             assistant prose (styles p/ul/ol/pre/code/a inside)
+     .composer             THE COMPOSER CARD: rounded 18px, hairline, shadow
+     .composer-input       the borderless textarea inside it (15px)
+     .composer-row         the control row under the textarea
+     .composer-tools       left cluster of that row (icon buttons, mode chip)
+     .composer-actions     right cluster (model name + send), pushed right
+     .composer-icon        30px borderless icon button ("+", globe); .is-on tints
+     .composer-model       muted monospace model-name control; .is-warn = amber
+     .composer-send        CIRCULAR 32px accent send button (up-arrow inside)
+     .composer-hint        the thin status row BELOW the card, same width
+     .gauge                the context gauge on its right (mono, pie glyph + %)
+     .suggestions          stacked starter-prompt buttons under an empty state
+     .suggestion           one of them (bordered 10px row, left-aligned)
+     .tool                 a tool-call block — use <details class="tool">
+     .tool-head            its <summary> (name + status), click to expand
+     .tool-name            the tool's name
+     .tool-status          right-aligned status text in .tool-head
+     .tool-body            the expanded payload (monospace, scrolls)
+
+   Indicators
+     .badge                small status label; .badge-success/-warn/-danger/-info
+                           are ~13% TINTS behind same-hue text, never solid fills
+     .chip                 pill control (the mode chip, attachments, filters)
+     .chip-dot             status dot inside a .chip; .is-on/.is-off/.is-warn
+     .chip-name            the emphasised word inside a .chip
+     .statusline           bottom status line (monospace, faint)
+     .spinner              inline indeterminate spinner
+     .card                 a bordered content card
+     .card-head            its top row (icon + title)
+     .card-title           the card's name
+     .card-text            the card's muted body line
+
+   Overlays
+     .overlay              full-frame dimmed backdrop, centres its child
+     .modal                the dialog card inside an .overlay
+     .modal-head / .modal-body / .modal-foot
+     .modal-close          the × button in .modal-head
+
+   Emptiness + code
+     .empty                CENTRED empty state — the "<App> Agent" screen
+     .empty-title          its 22px/650 heading ("Code Agent", "Kanban Agent")
+     .empty-text           the ONE muted line under it (13px, max 560px)
+     .empty--inline        compact variant for a small nested pane
+     .code-block           a <pre> wrapper with its own scroll
+
+   Text helpers
+     .muted .faint .mono .truncate .nowrap
+
+   Live-turn primitives (an agent app's "Working…" row)
+     .shimmer              animated gradient text, for a live/streaming label
+     .plan-spinner         continuous rotation, for an inline svg spinner
+
+   ── HARD RULES FOR APP AUTHORS ────────────────────────────────────────────
+   🔴 NEVER redefine the colour tokens on `:root` in your app's CSS, and NEVER
+      use an OS colour-scheme media query. The host stamps `data-theme` on
+      the app document and re-stamps it when the user switches theme; a `:root`
+      override or a media query cannot see that stamp, so the app desyncs from
+      the OS around it. Every app in chat-oss-aip-apps had to be repaired for
+      exactly this. Derive what you need instead:
+      `color-mix(in srgb, var(--accent) 14%, transparent)`.
+   🔴 Never hardcode `#fff` as text on `var(--accent)` — the accent is
+      near-WHITE in dark mode. Use `var(--accent-fg)`.
+   🔴 Hide things with the `hidden` attribute, not `display:none` in JS; the
+      rule below guarantees it wins.
+
+   ── HARD RULES FOR EDITORS OF THIS FILE ───────────────────────────────────
+   • Only use tokens that appTheme.css defines (appTheme.test.ts enforces it).
+   • Light-first; dark comes from the tokens, never from a media query here.
+   • Keep it lean — this is inlined into every app frame.
+   • Every class listed above must exist below, and vice versa (enforced). */
+
+/* ── Base ──────────────────────────────────────────────────────────────────
+   🔴 `[hidden]` FIRST and with !important. The UA sheet's `[hidden]{display:none}`
+   loses to ANY author rule with a display (`.overlay{display:flex}`), so every
+   app that hides a modal with the `hidden` attribute shipped with its modals
+   permanently open — the Code and Create .aip apps both opened under two
+   stacked modals. Fixing it in the platform sheet fixes every app, present and
+   future. Apps that need to show a [hidden] element must remove the attribute. */
+[hidden] {
+    display: none !important;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    height: 100%;
+}
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.5;
+    font-synthesis: none;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+}
+
+/* Headings are TIGHT and only moderately bold — 650, not 800. */
+h1,
+h2,
+h3,
+h4 {
+    margin: 0;
+    color: var(--text);
+    font-weight: 650;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+}
+
+h1 {
+    font-size: 22px;
+}
+h2 {
+    font-size: 16px;
+}
+h3 {
+    font-size: 14px;
+}
+h4 {
+    font-size: 13px;
+}
+
+p {
+    margin: 0 0 10px;
+}
+
+a {
+    color: var(--link);
+    text-decoration: none;
+}
+
+a:hover {
+    text-decoration: underline;
+}
+
+hr {
+    height: 0;
+    margin: 12px 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+}
+
+:focus-visible {
+    outline: 0;
+    border-color: var(--focus-border);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--scrollbar);
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-hover);
+    background-clip: content-box;
+}
+
+/* ── Shell / layout ────────────────────────────────────────────────────────
+   The convention every built-in section follows (AGENTS.md): "sidebar + CRUD
+   chat-pane + content, left to right". Widths are the host's own constants. */
+.app-shell {
+    display: grid;
+    grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--aside-w);
+    height: 100%;
+    min-height: 0;
+    background: var(--bg);
+}
+
+.app-shell--two {
+    grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+}
+
+.app-shell--plain {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.app-shell--collapsed {
+    grid-template-columns: 0 minmax(0, 1fr) var(--aside-w);
+}
+
+.app-shell--collapsed.app-shell--two {
+    grid-template-columns: 0 minmax(0, 1fr);
+}
+
+.app-shell--collapsed > .app-sidebar {
+    display: none;
+}
+
+/* 50px of top padding is not decoration: it clears the window's traffic
+   lights / the floating collapse toggle, exactly as .code-sidebar and
+   .conversation-sidebar do in the host. */
+.app-sidebar {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    min-height: 0;
+    padding: 50px 10px 12px;
+    overflow: hidden;
+    border-right: 1px solid var(--border);
+    background: var(--bg-sidebar);
+}
+
+.app-sidebar-top {
+    position: absolute;
+    top: 6px;
+    left: 10px;
+    right: 10px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.app-sidebar-toggle {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    min-height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-2);
+    transition: background 130ms ease, color 130ms ease;
+}
+
+.app-sidebar-toggle:hover {
+    border-color: transparent;
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.app-sidebar-title {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+    padding: 0 6px;
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+}
+
+.app-sidebar-count {
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 500;
+}
+
+.app-sidebar-sub {
+    margin: -4px 0 6px;
+    padding: 0 6px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.app-sidebar-label {
+    padding: 0 10px 4px;
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.app-sidebar-scroll {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 0;
+    padding: 2px 0 6px;
+    overflow-y: auto;
+}
+
+.app-sidebar-foot {
+    flex: 0 0 auto;
+    margin-top: auto;
+    padding: 10px 6px 0;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.app-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--bg);
+}
+
+.app-aside {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    border-left: 1px solid var(--border);
+    background: var(--bg);
+}
+
+/* A column's top strip. Deliberately borderless and transparent: the built-in
+   sections float their titlebar actions over the content instead of drawing a
+   band across it. Add your own border-bottom if you want the band. */
+.app-titlebar {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 8px 14px;
+}
+
+.app-title {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.app-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 16px;
+    overflow: auto;
+}
+
+.app-footer {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-top: 1px solid var(--border);
+    background: var(--bg);
+}
+
+.toolbar {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--border);
+}
+
+.spacer {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.col {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+/* ── Sidebar menu ──────────────────────────────────────────────────────────
+   The flat icon+label menu every section opens with (New chat / New project /
+   Open folder… / Worktrees / Search). NOT a card, NOT a button group: 34px
+   rows, 1px apart, borderless, with a soft grey hover. */
+.sidebar-menu {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.sidebar-menu-row {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    width: 100%;
+    height: 34px;
+    min-height: 34px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
+    transition: background 130ms ease, color 130ms ease;
+}
+
+.sidebar-menu-row:hover {
+    border-color: transparent;
+    background: var(--surface-2);
+}
+
+.sidebar-menu-row.is-selected {
+    background: var(--surface-2);
+    font-weight: 600;
+}
+
+.sidebar-menu-icon {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 18px;
+    color: var(--text-2);
+}
+
+.sidebar-menu-icon svg {
+    width: 16px;
+    height: 16px;
+}
+
+/* ── Content pane ──────────────────────────────────────────────────────────
+   The right-hand "document" of Connect / Apps / Models / Docs. */
+.page {
+    width: 100%;
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 28px 28px 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+.page-title {
+    margin: 0 0 6px;
+    color: var(--text);
+    font-size: 24px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+}
+
+.page-lede {
+    margin: 0;
+    max-width: 640px;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.55;
+}
+
+.section-title {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0;
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.section-note {
+    color: var(--faint);
+    font-size: 11.5px;
+    font-weight: 400;
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 12px;
+}
+
+/* ── Buttons ───────────────────────────────────────────────────────────────
+   One shape, four intents; 30px matches the host's .pill / .topbar-action.
+   🔴 The bare `button` element gets min-height, never a fixed height: apps in
+   the wild use <button> for tile-sized targets, and a hard height would crush
+   them. Only the explicit .btn-* classes pin a height. */
+.btn,
+button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 30px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 550;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 130ms ease, border-color 130ms ease, color 130ms ease, opacity 130ms ease;
+}
+
+.btn:hover,
+button:hover {
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+}
+
+.btn:active,
+button:active {
+    background: var(--surface-3);
+}
+
+.btn:disabled,
+button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.btn:disabled:hover,
+button:disabled:hover {
+    background: var(--surface);
+    border-color: var(--border);
+}
+
+.btn:focus-visible,
+button:focus-visible {
+    border-color: var(--focus-border);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.btn-primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-weight: 650;
+}
+
+.btn-primary:hover {
+    border-color: var(--accent);
+    background: var(--accent);
+    filter: brightness(1.15);
+}
+
+.btn-primary:active {
+    background: var(--accent);
+    filter: brightness(1.3);
+}
+
+.btn-danger {
+    color: var(--danger);
+}
+
+.btn-danger:hover {
+    border-color: var(--danger);
+    background: var(--danger-soft);
+    color: var(--danger);
+}
+
+.btn-ghost {
+    border-color: transparent;
+    background: transparent;
+    color: var(--text-2);
+}
+
+.btn-ghost:hover {
+    border-color: transparent;
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.btn-sm {
+    min-height: 24px;
+    height: 24px;
+    padding: 0 9px;
+    font-size: 12px;
+}
+
+.btn-icon {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+}
+
+.btn-icon.btn-sm {
+    width: 24px;
+    height: 24px;
+}
+
+.btn-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* Plain-text control: no border, no fill until hover. The host uses this for
+   the model name and the "No project ⌄" trigger — anywhere a dropdown should
+   read as text rather than as a button. */
+.text-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    min-height: 26px;
+    height: 26px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 500;
+    transition: background 130ms ease, color 130ms ease;
+}
+
+.text-btn:hover {
+    border-color: transparent;
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.caret {
+    flex: 0 0 auto;
+    opacity: 0.5;
+    font-size: 10px;
+    line-height: 1;
+}
+
+/* Segmented toggle — a grey track with the ACTIVE option raised onto a white
+   pill. The unselected option recedes to 55% opacity (that, plus the lift, is
+   what reads as "selected" without any accent colour). */
+.seg {
+    display: inline-flex;
+    align-items: stretch;
+    gap: 4px;
+    width: 100%;
+    padding: 3px;
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--surface-2);
+}
+
+.seg-item {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-width: 0;
+    min-height: 0;
+    padding: 6px 4px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.2;
+    opacity: 0.55;
+    white-space: nowrap;
+}
+
+.seg-item svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    opacity: 0.7;
+}
+
+.seg-item:hover:not(.is-active) {
+    border-color: transparent;
+    background: var(--surface);
+    opacity: 0.8;
+}
+
+.seg-item.is-active {
+    border-color: transparent;
+    background: var(--surface);
+    box-shadow: var(--shadow-raise);
+    color: var(--text);
+    opacity: 1;
+}
+
+.seg-item.is-active svg {
+    color: var(--accent);
+    opacity: 1;
+}
+
+/* Compact monospace variant — Kanban's "Recent | A–Z" sort switch. */
+.app-sidebar > .seg {
+    margin-bottom: 8px;
+}
+
+.seg--sm {
+    gap: 2px;
+    width: fit-content;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+
+.seg--sm .seg-item {
+    flex: 0 0 auto;
+    padding: 4px 9px;
+    border-radius: 6px;
+    color: var(--text-2);
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 400;
+    opacity: 1;
+}
+
+.seg--sm .seg-item.is-active {
+    color: var(--text);
+}
+
+/* Green pill toggle (Apps' "in dock" switch). */
+.switch {
+    position: relative;
+    flex: 0 0 auto;
+    width: 34px;
+    height: 20px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface-3);
+    -webkit-appearance: none;
+    appearance: none;
+    cursor: pointer;
+    transition: background 140ms ease, border-color 140ms ease;
+}
+
+.switch::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    background: #ffffff;
+    box-shadow: var(--shadow-raise);
+    transition: transform 140ms ease;
+}
+
+.switch:checked {
+    border-color: transparent;
+    background: var(--green);
+}
+
+.switch:checked::after {
+    transform: translateX(14px);
+}
+
+/* ── Forms ─────────────────────────────────────────────────────────────────
+   Bare elements are styled as well as the classes: an app the agent wrote with
+   plain <input>/<select> still looks like ChatOSS. */
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.field-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.label {
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.hint {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+/* 🔴 `width: 100%` is on the CLASSES only. A bare <input> inside a toolbar row
+   would otherwise blow the row apart — plain HTML still gets the chrome (border,
+   radius, padding, focus ring), which is the part that makes it look like
+   ChatOSS. */
+.input,
+.textarea,
+.select {
+    width: 100%;
+}
+
+.input,
+.textarea,
+.select,
+input,
+textarea,
+select {
+    min-height: 34px;
+    padding: 7px 11px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    line-height: 1.5;
+    transition: border-color 130ms ease, box-shadow 130ms ease;
+}
+
+.input:hover,
+.textarea:hover,
+.select:hover,
+input:hover,
+textarea:hover,
+select:hover {
+    border-color: var(--border-strong);
+}
+
+.input:focus,
+.textarea:focus,
+.select:focus,
+input:focus,
+textarea:focus,
+select:focus {
+    outline: 0;
+    border-color: var(--focus-border);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.input::placeholder,
+.textarea::placeholder,
+input::placeholder,
+textarea::placeholder {
+    color: var(--faint);
+}
+
+.input:disabled,
+.textarea:disabled,
+.select:disabled,
+input:disabled,
+textarea:disabled,
+select:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+/* min-height only on the class — a bare <textarea rows="2"> must keep its rows. */
+.textarea {
+    min-height: 88px;
+}
+
+.textarea,
+textarea {
+    resize: vertical;
+}
+
+/* Checkboxes/radios are not text fields — undo the block-level box above.
+   🔴 `:not(.switch)` is load-bearing: an attribute selector out-specifies the
+   plain `.switch` class, so without it `width: auto` collapsed every toggle
+   into a 2px sliver. */
+input[type='checkbox']:not(.switch),
+input[type='radio'] {
+    width: auto;
+    min-height: 0;
+    padding: 0;
+    accent-color: var(--accent);
+}
+
+.checkbox {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text);
+    font-size: 13px;
+}
+
+/* Search field: a 34px hairline row holding a glyph and a BARE input, so the
+   magnifier sits inside the box (the host's .conversation-search). */
+.search {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--muted);
+}
+
+.search:focus-within {
+    border-color: var(--border-strong);
+}
+
+.search input {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.search input:focus {
+    border: 0;
+    box-shadow: none;
+}
+
+/* ── Lists + tables ──────────────────────────────────────────────────────── */
+.list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.list-row {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    padding: 8px 8px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+}
+
+.list-row:hover {
+    border-color: transparent;
+    background: var(--surface-2);
+}
+
+.list-row.is-selected {
+    background: var(--surface-2);
+    color: var(--text);
+    font-weight: 600;
+}
+
+.list-row-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.list-row-meta {
+    flex: 0 0 auto;
+    color: var(--faint);
+    font-size: 11px;
+}
+
+.table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.table th {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 650;
+    letter-spacing: 0.02em;
+    text-align: left;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.table td {
+    padding: 8px;
+    color: var(--text);
+    font-size: 13px;
+}
+
+.table tbody tr {
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.table tbody tr:hover {
+    background: var(--surface-2);
+}
+
+.table tbody tr.is-selected {
+    background: var(--surface-3);
+}
+
+/* ── Chat ──────────────────────────────────────────────────────────────────
+   The transcript, the empty state, the composer and the status row all share
+   ONE reading width (--content-w) and are centred in the pane. */
+.chat {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+    min-height: 0;
+    padding: 14px 16px 6px;
+    overflow-y: auto;
+}
+
+.msg {
+    display: flex;
+    flex-direction: column;
+    width: min(100%, var(--content-w));
+    min-width: 0;
+}
+
+.msg-role {
+    margin-bottom: 7px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 12px;
+}
+
+/* The user's prompt: a full-width hairline card (the host's .msg-bubble). */
+.bubble {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 14.5px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.bubble:hover {
+    border-color: var(--border-strong);
+}
+
+/* The assistant's reply: bare prose, no card — the host does the same. */
+.msg-body {
+    color: var(--text);
+    font-size: 14.5px;
+    line-height: 1.62;
+    word-break: break-word;
+}
+
+.msg-body > :last-child {
+    margin-bottom: 0;
+}
+
+.msg-body ul,
+.msg-body ol {
+    margin: 8px 0;
+    padding-left: 22px;
+}
+
+.msg-body li {
+    margin: 3px 0;
+}
+
+.msg-body code {
+    padding: 1.5px 5px;
+    border-radius: 5px;
+    background: var(--surface-2);
+    font-family: var(--mono);
+    font-size: 0.88em;
+}
+
+/* THE COMPOSER CARD — the single most recognisable piece of ChatOSS chrome.
+   One rounded 18px card with a --border-strong hairline and a soft shadow,
+   holding a borderless 15px textarea and, under it, one control row. */
+.composer {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: 8px;
+    width: min(100%, var(--content-w));
+    margin: 8px auto 0;
+    padding: 12px 12px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-xl);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.composer:focus-within {
+    border-color: var(--focus-border);
+}
+
+.composer-input,
+.composer textarea {
+    width: 100%;
+    min-height: 24px;
+    max-height: 200px;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--text);
+    font-size: 15px;
+    line-height: 1.5;
+    resize: none;
+}
+
+.composer-input:hover,
+.composer textarea:hover,
+.composer-input:focus,
+.composer textarea:focus {
+    border: 0;
+    box-shadow: none;
+}
+
+.composer-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    /* Safety valve for narrow panes: wrap the actions cluster to its own line
+       rather than letting the two clusters overlap. */
+    flex-wrap: wrap;
+    row-gap: 6px;
+}
+
+.composer-tools {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+
+.composer-actions {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    margin-left: auto;
+}
+
+/* Borderless quiet affordances: "+" (add context) and the web-search globe. */
+.composer-icon {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    min-height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    transition: background 130ms ease, color 130ms ease;
+}
+
+.composer-icon:hover {
+    border-color: transparent;
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.composer-icon.is-on {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    color: var(--accent);
+}
+
+.composer-model {
+    display: inline-flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    height: 30px;
+    min-height: 30px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: background 130ms ease, color 130ms ease;
+}
+
+.composer-model:hover {
+    border-color: transparent;
+    background: var(--surface-2);
+}
+
+.composer-model.is-warn {
+    color: var(--amber);
+}
+
+/* CIRCULAR send button — 32px, accent fill, an up-arrow inside. Disabled it
+   goes flat grey, which is how the reference's empty composer reads. */
+.composer-send {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    min-height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--accent-fg);
+    transition: opacity 130ms ease, transform 120ms ease, background 130ms ease;
+}
+
+.composer-send:hover:not(:disabled) {
+    border-color: transparent;
+    background: var(--accent);
+    transform: translateY(-1px);
+}
+
+.composer-send:disabled {
+    opacity: 1;
+    background: var(--surface-3);
+    color: var(--faint);
+}
+
+/* The thin status row BELOW the card: project control left, gauge right. */
+.composer-hint {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: min(100%, var(--content-w));
+    margin: 5px auto 14px;
+    color: var(--faint);
+    font-size: 11px;
+}
+
+.composer-hint .text-btn {
+    height: 20px;
+    min-height: 20px;
+    padding: 0 4px;
+    color: var(--faint);
+    font-size: 11px;
+    font-weight: 400;
+}
+
+.composer-hint .text-btn:hover {
+    color: var(--text-2);
+}
+
+.gauge {
+    /* 🔴 `position: relative` and the button reset are load-bearing: the context
+       breakdown popover anchors to this element, and the built-in's gauge is a
+       BUTTON (it opens the breakdown), so an app using a <button> here must not
+       inherit browser chrome. */
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 5px;
+    padding: 0;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11px;
+    white-space: nowrap;
+    background: none;
+    border: none;
+}
+button.gauge { cursor: pointer; }
+button.gauge:hover { color: var(--text); }
+
+.gauge svg {
+    flex: 0 0 auto;
+}
+
+.gauge.is-warn {
+    color: var(--amber);
+}
+
+.gauge.is-over {
+    color: var(--danger);
+}
+
+/* Starter prompts under an empty state — one click sends the message. */
+.suggestions {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    max-width: 340px;
+    margin-top: 10px;
+}
+
+.suggestion {
+    justify-content: flex-start;
+    min-height: 0;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text-2);
+    font-size: 12.5px;
+    font-weight: 400;
+    text-align: left;
+    white-space: normal;
+}
+
+.suggestion:hover {
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+    color: var(--text);
+}
+
+/* Tool-call block. Use <details class="tool"><summary class="tool-head">…:
+   collapsed/expanded needs no JS, and the disclosure state is native. */
+.tool {
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    overflow: hidden;
+}
+
+.tool-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 11px;
+    color: var(--text-2);
+    font-family: var(--mono);
+    font-size: 12px;
+    cursor: pointer;
+    list-style: none;
+}
+
+/* The native marker is hidden and replaced by a rotating chevron — the default
+   WebKit triangle sits outside the flex row and misaligns the header. Without a
+   replacement the block reads as a plain row with no hint that it opens. */
+.tool-head::-webkit-details-marker {
+    display: none;
+}
+
+.tool-head::before {
+    content: '▸';
+    flex: 0 0 auto;
+    color: var(--muted);
+    font-size: 10px;
+    transition: transform 120ms ease;
+}
+
+.tool[open] > .tool-head::before {
+    transform: rotate(90deg);
+}
+
+.tool-head:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.tool[open] .tool-head {
+    border-bottom: 1px solid var(--border);
+}
+
+.tool-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text);
+    font-weight: 600;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.tool-status {
+    flex: 0 0 auto;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.tool-body {
+    max-height: 320px;
+    padding: 10px 12px;
+    overflow: auto;
+    background: var(--code-bg);
+    color: var(--text-2);
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+/* ── Indicators ────────────────────────────────────────────────────────────
+   🔴 Status badges are TINTS, not solid fills: ~13% of the hue behind text of
+   the same hue (ollama.com-style, exactly what src/models/models.css does).
+   A saturated green pill with white text is not ChatOSS. */
+.badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-size: 11px;
+    font-weight: 550;
+    letter-spacing: 0.01em;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.badge-success {
+    background: color-mix(in srgb, var(--green) 13%, transparent);
+    color: var(--green);
+}
+
+.badge-warn {
+    background: color-mix(in srgb, var(--amber) 13%, transparent);
+    color: var(--amber);
+}
+
+.badge-danger {
+    background: color-mix(in srgb, var(--danger) 13%, transparent);
+    color: var(--danger);
+}
+
+.badge-info {
+    background: color-mix(in srgb, var(--blue) 12%, transparent);
+    color: var(--blue);
+}
+
+/* Pill control — the mode chip ("● Agent ⌄"), attachments, filter tokens. */
+.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    height: 30px;
+    min-height: 30px;
+    padding: 0 11px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 400;
+    transition: background 130ms ease, color 130ms ease, border-color 130ms ease;
+}
+
+.chip:hover {
+    background: var(--surface-3);
+    border-color: var(--border);
+    color: var(--text);
+}
+
+.chip-dot {
+    flex: 0 0 auto;
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--blue);
+}
+
+.chip-dot.is-on {
+    background: var(--green);
+}
+
+.chip-dot.is-off {
+    background: var(--danger);
+}
+
+.chip-dot.is-warn {
+    background: var(--amber);
+}
+
+.chip-name {
+    color: var(--text);
+    font-weight: 600;
+}
+
+.statusline {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 14px;
+    border-top: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11px;
+}
+
+.spinner {
+    display: inline-block;
+    width: 13px;
+    height: 13px;
+    border: 2px solid var(--border-strong);
+    border-top-color: var(--text);
+    border-radius: 999px;
+    animation: chatoss-spin 720ms linear infinite;
+}
+
+@keyframes chatoss-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding: 13px 15px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+}
+
+.card-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.card-title {
+    min-width: 0;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.card-text {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+/* ── Overlays ──────────────────────────────────────────────────────────────
+   `.overlay` sets display:flex, which is EXACTLY why the `[hidden]` rule at the
+   top of this file has to win — see the note there. */
+.overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: var(--overlay);
+    -webkit-backdrop-filter: blur(2px);
+    backdrop-filter: blur(2px);
+}
+
+.modal {
+    display: flex;
+    flex-direction: column;
+    width: min(100%, 520px);
+    max-height: min(86vh, 720px);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    background: var(--elevated);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+}
+
+.modal-head {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+    font-size: 15px;
+    font-weight: 650;
+}
+
+.modal-body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 16px;
+    min-height: 0;
+    padding: 16px;
+    overflow: auto;
+}
+
+.modal-foot {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--border);
+}
+
+.modal-close {
+    width: 28px;
+    height: 28px;
+    min-height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 19px;
+    line-height: 1;
+}
+
+.modal-close:hover {
+    border-color: transparent;
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+/* ── Empty state ───────────────────────────────────────────────────────────
+   🔴 THE signature screen: dead-centre in the pane, a 22px "<App> Agent"
+   heading and ONE muted line under it. Not a feature list, not a logo wall. */
+.empty {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 0;
+    padding: 28px 16px;
+    text-align: center;
+}
+
+.empty-title {
+    margin: 0;
+    color: var(--text);
+    font-size: 22px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+}
+
+.empty-text {
+    margin: 0;
+    max-width: 560px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.empty--inline {
+    gap: 5px;
+    padding: 20px 14px;
+}
+
+.empty--inline .empty-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-2);
+}
+
+.empty--inline .empty-text {
+    font-size: 12.5px;
+    color: var(--faint);
+}
+
+/* ── Code ──────────────────────────────────────────────────────────────────*/
+pre,
+.code-block {
+    max-width: 100%;
+    margin: 10px 0;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--code-bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.5;
+    overflow: auto;
+}
+
+pre code,
+.code-block code {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-family: inherit;
+    font-size: inherit;
+}
+
+code {
+    padding: 0.15em 0.45em;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 0.86em;
+}
+
+/* ── Text helpers ─────────────────────────────────────────────────────────── */
+.muted {
+    color: var(--muted);
+}
+
+.faint {
+    color: var(--faint);
+}
+
+.mono {
+    font-family: var(--mono);
+}
+
+.truncate,
+.nowrap {
+    white-space: nowrap;
+}
+
+.truncate {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Respect the OS "reduce motion" setting — no transitions, no spinner spin. */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+/* ── Shimmer + spinner: shared primitives for a live agent turn ────────────── */
+/* 🔴 These live in the HOST's App.css as globals, which means a .aip app frame
+   never received them — an app's "Working…" row could not match the built-in's
+   because the animation simply did not exist inside the frame. They belong in
+   the platform layer, not in every app's own stylesheet. */
+.shimmer {
+    background: linear-gradient(90deg, var(--muted) 25%, var(--text) 50%, var(--muted) 75%);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: shimmer 1.6s linear infinite;
+}
+@keyframes shimmer {
+    to { background-position: -200% 0; }
+}
+.plan-spinner { animation: spin 0.9s linear infinite; }
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .shimmer { animation: none; -webkit-text-fill-color: currentColor; background: none; }
+    .plan-spinner { animation: none; }
+}

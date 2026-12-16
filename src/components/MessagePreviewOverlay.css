@@ -1,0 +1,73 @@
+/* Read-only preview of a past user message, shown over a transcript while an
+   agent is working. A dimmed backdrop with a centered card; click the backdrop
+   or press Escape to close. Mirrors the Lightbox/confirm-dialog styling. */
+.msg-preview-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 32px;
+    background: color-mix(in srgb, var(--bg) 62%, transparent);
+    backdrop-filter: blur(4px);
+}
+
+.msg-preview-card {
+    position: relative;
+    width: min(100%, 620px);
+    max-height: min(72vh, 640px);
+    overflow: auto;
+    padding: 22px 22px 20px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
+}
+
+.msg-preview-close {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    width: 26px;
+    height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+}
+
+.msg-preview-close:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.msg-preview-images {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.msg-preview-image {
+    max-width: 100%;
+    max-height: 360px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    object-fit: contain;
+}
+
+.msg-preview-text {
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--text);
+    white-space: pre-wrap;
+    word-break: break-word;
+}

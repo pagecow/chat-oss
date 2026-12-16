@@ -1,0 +1,69 @@
+{
+  "productName": "ChatOSS",
+  "version": "1.37.0",
+  "identifier": "com.chatoss.desktop",
+  "mainBinaryName": "chat-oss",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build",
+    "beforeBundleCommand": "node scripts/prebundle.mjs"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "ChatOSS",
+        "width": 1180,
+        "height": 820,
+        "minWidth": 720,
+        "minHeight": 560,
+        "resizable": true,
+        "fullscreen": false,
+        "dragDropEnabled": false,
+        "decorations": true,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "backgroundColor": "#ffffff"
+      }
+    ],
+    "security": {
+      "csp": null
+    },
+    "withGlobalTauri": true
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "chatoss"
+        ]
+      }
+    },
+    "updater": {
+      "endpoints": [
+        "https://raw.githubusercontent.com/pagecow/chat-oss-releases/main/updater.json"
+      ],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM5QkM0QTM1MTE0RkZFMDcKUldRSC9rOFJOVXE4T2ZpTzRVR2ROQUVyUE1aNFBEWEtYTTRUSENtd0VRaXlUYmU1dTd2ejllNFkK",
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "createUpdaterArtifacts": true,
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "macOS": {
+      "signingIdentity": "Developer ID Application: Native Notify, INC (Q66FQ33N96)"
+    }
+  }
+}

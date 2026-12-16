@@ -1,0 +1,1490 @@
+/* ============================================================ Kanban board UI
+   Columns + cards for the active board. Owned by the board task; uses only the
+   shared CSS variables so light (default) and dark both work. Layout lives in the
+   foundation's kanban.css (.kanban-board-area / -topbar / -canvas / -empty). */
+
+.kanban-board-meta {
+    flex: 0 0 auto;
+    color: var(--faint);
+    font-size: 11px;
+    font-family: var(--mono);
+    white-space: nowrap;
+}
+
+/* Horizontal row of columns; the canvas (foundation) scrolls when they overflow.
+   Horizontal padding lives here (not on the scroll container) so the trailing gap
+   survives a horizontal scroll — otherwise the last column sits flush right. */
+.kanban-columns {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    height: 100%;
+    padding-left: 18px;
+}
+
+/* Trailing space as a real flex item: a scroll container drops the trailing
+   margin/padding of overflowing flex children, but a child element's box width is
+   always part of the scroll region. 6px + the 12px gap ≈ the 18px left padding. */
+.kanban-columns::after {
+    content: "";
+    flex: 0 0 6px;
+    align-self: stretch;
+}
+
+/* ----------------------------------------------------------------- column */
+
+.kanban-column {
+    position: relative;
+    flex: 0 0 auto;
+    width: 280px;
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface-2);
+}
+
+.kanban-column.dragging {
+    opacity: 0.5;
+}
+
+/* Insertion bar drawn in the gap beside the column being reordered onto. */
+.kanban-column.drop-before::before,
+.kanban-column.drop-after::after {
+    content: "";
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    width: 3px;
+    border-radius: 3px;
+    background: var(--blue);
+}
+
+.kanban-column.drop-before::before {
+    left: -8px;
+}
+
+.kanban-column.drop-after::after {
+    right: -8px;
+}
+
+.kanban-column-head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 8px 8px 12px;
+    cursor: grab;
+}
+
+.kanban-column-head.editing {
+    cursor: default;
+}
+
+.kanban-column-name {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+}
+
+.kanban-column-name-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.kanban-column-count {
+    flex: 0 0 auto;
+    color: var(--faint);
+    font-size: 11px;
+    font-family: var(--mono);
+}
+
+.kanban-column-rename {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 7px;
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    outline: 0;
+}
+
+/* The column's "…" options button (Rename / Delete via KanbanRowMenu). Click-based
+   so it works in WKWebView, where double-clicking the draggable header to rename is
+   unreliable. Revealed on column hover, and pinned visible while its menu is open. */
+.kanban-column-menu {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    opacity: 0;
+    transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.kanban-column:hover .kanban-column-menu,
+.kanban-column-menu.menu-open {
+    opacity: 1;
+}
+
+.kanban-column-menu:hover,
+.kanban-column-menu.menu-open {
+    background: var(--surface-3);
+    color: var(--text);
+}
+
+/* The column header's quick-add "+" button — adds a task to the TOP of the column.
+   Mirrors the "…" menu button in size, shape, reveal-on-hover, and hover treatment
+   so the two header affordances read as a matched pair. */
+.kanban-column-add {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    opacity: 0;
+    transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.kanban-column:hover .kanban-column-add {
+    opacity: 1;
+}
+
+.kanban-column-add:hover {
+    background: var(--surface-3);
+    color: var(--text);
+}
+
+/* The column header's "Clear" button — deletes every card in the column at once
+   (the Done column's "Delete all"). Text label, revealed on column hover like the
+   "+" and "…" buttons, and tinted red on hover to signal it's destructive. */
+.kanban-column-clear {
+    flex: 0 0 auto;
+    height: 26px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0;
+    transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.kanban-column:hover .kanban-column-clear {
+    opacity: 1;
+}
+
+.kanban-column-clear:hover {
+    background: color-mix(in srgb, var(--red, #d33) 14%, transparent);
+    color: var(--red, #d33);
+}
+
+/* ----------------------------------------------------------------- cards */
+
+.kanban-column-cards {
+    flex: 1;
+    min-height: 44px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 2px 8px;
+}
+
+.kanban-column-cards.card-drop-target {
+    background: color-mix(in srgb, var(--blue) 8%, transparent);
+    border-radius: 8px;
+}
+
+.kanban-column-empty {
+    padding: 10px 4px;
+    color: var(--faint);
+    font-size: 12px;
+    text-align: center;
+}
+
+/* Insertion line shown between cards while dragging. */
+.kanban-card-drop-line {
+    height: 2px;
+    margin: 1px 2px;
+    border-radius: 2px;
+    background: var(--blue);
+}
+
+.kanban-card {
+    position: relative;
+    padding: 9px 28px 9px 11px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+    transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.kanban-card:hover {
+    border-color: var(--border-strong);
+    box-shadow: var(--composer-shadow);
+}
+
+.kanban-card:focus-visible {
+    outline: 0;
+    border-color: var(--focus-border);
+}
+
+.kanban-card.dragging {
+    opacity: 0.4;
+}
+
+/* Leading complete-checkbox + the title/description beside it. */
+.kanban-card-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+}
+
+.kanban-card-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.kanban-card-check {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 17px;
+    height: 17px;
+    margin-top: 1px;
+    padding: 0;
+    border: 1.5px solid var(--border-strong);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.kanban-card-check svg {
+    opacity: 0;
+    transition: opacity 120ms ease;
+}
+
+/* Hint the affordance: a faint check appears on hover before it's ticked. */
+.kanban-card:hover .kanban-card-check svg {
+    opacity: 0.45;
+}
+
+.kanban-card-check.checked {
+    border-color: var(--green);
+    background: var(--green);
+    color: #fff;
+}
+
+.kanban-card-check.checked svg,
+.kanban-card:hover .kanban-card-check.checked svg {
+    opacity: 1;
+}
+
+/* A completed card reads as done: dimmed, with a struck-through title. */
+.kanban-card.completed {
+    opacity: 0.72;
+}
+
+.kanban-card.completed .kanban-card-title {
+    color: var(--muted);
+    text-decoration: line-through;
+}
+
+.kanban-card-title {
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+    word-break: break-word;
+}
+
+.kanban-card-desc {
+    margin: 5px 0 0;
+    color: var(--text-2);
+    font-size: 12px;
+    line-height: 1.45;
+    /* Preview only — full text lives in the editor. */
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+}
+
+.kanban-card-delete {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    opacity: 0;
+    transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.kanban-card:hover .kanban-card-delete {
+    opacity: 1;
+}
+
+.kanban-card-delete:hover {
+    background: var(--surface-2);
+    color: var(--danger);
+}
+
+/* ----------------------------------------------------- add card / add column */
+
+.kanban-column-foot {
+    padding: 6px 8px 8px;
+}
+
+.kanban-add-card-btn,
+.kanban-add-column-btn {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 13px;
+    text-align: left;
+    transition: background 120ms ease, color 120ms ease;
+}
+
+.kanban-add-card-btn:hover {
+    background: var(--surface-3);
+    color: var(--text);
+}
+
+.kanban-add-glyph {
+    font-size: 15px;
+    line-height: 1;
+    color: var(--muted);
+}
+
+.kanban-add-card-input {
+    width: 100%;
+    resize: none;
+    padding: 8px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 13px;
+    line-height: 1.4;
+    outline: 0;
+}
+
+.kanban-add-card-actions,
+.kanban-add-column-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.kanban-add-card-confirm {
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+.kanban-add-card-confirm:hover {
+    opacity: 0.9;
+}
+
+.kanban-add-card-cancel {
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12.5px;
+}
+
+.kanban-add-card-cancel:hover {
+    color: var(--text);
+}
+
+/* Trailing "ghost column" that adds a new column. */
+.kanban-add-column {
+    flex: 0 0 auto;
+    width: 280px;
+}
+
+.kanban-add-column-btn {
+    border: 1px dashed var(--border-strong);
+    color: var(--muted);
+}
+
+.kanban-add-column-btn:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.kanban-add-column-box {
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface-2);
+}
+
+.kanban-add-column-input {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    outline: 0;
+}
+
+/* Card editor reuses the global .modal/.field styles; only the delete affordance
+   needs a danger tint to read as destructive. */
+.kanban-card-editor-delete {
+    margin-right: auto;
+}
+
+.kanban-card-editor-delete:hover {
+    color: var(--danger);
+}
+
+/* ============================================== Asana-style task detail editor
+   The task modal is wider and taller than the shared .modal so Title, Description,
+   Labels, and Subtasks each get room. Two-class selectors (.modal.task-modal,
+   .field-input.task-title-input) so these win over the base rules regardless of
+   stylesheet import order. */
+.modal.task-modal {
+    width: min(100%, 760px);
+    max-height: min(90vh, 880px);
+}
+
+.field-input.task-title-input {
+    font-size: 15px;
+    font-weight: 600;
+    padding: 11px 13px;
+}
+
+.task-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.task-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.task-section-action {
+    border: 0;
+    background: transparent;
+    color: var(--link);
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 2px 4px;
+    border-radius: 6px;
+}
+
+.task-section-action:hover {
+    text-decoration: underline;
+}
+
+.task-empty-hint {
+    margin: 0;
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.5;
+}
+
+.link-btn {
+    border: 0;
+    background: transparent;
+    color: var(--link);
+    font: inherit;
+    padding: 0;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+/* ----------------------------------------------------- labels (per-card values) */
+.task-label-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.task-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.task-label-name {
+    font-size: 13px;
+    color: var(--text-2);
+    font-weight: 500;
+}
+
+/* The select IS the colored chip: appearance stripped so its inline background
+   (the chosen option's color) and our caret overlay show. The native option popup
+   still opens on click and is never clipped by the modal's overflow. */
+.task-label-select-wrap {
+    position: relative;
+    display: inline-flex;
+    min-width: 160px;
+}
+
+.task-label-select {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    padding: 7px 28px 7px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    outline: 0;
+}
+
+.task-label-select:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.task-label-caret {
+    position: absolute;
+    right: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    font-size: 10px;
+    color: var(--muted);
+}
+
+/* ----------------------------------------------------- label manager (board-level) */
+.label-manager {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-top: 4px;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface-2);
+}
+
+.label-manage-row {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+}
+
+.label-manage-row:last-of-type {
+    border-bottom: 0;
+    padding-bottom: 0;
+}
+
+.label-manage-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.label-manage-name {
+    flex: 1;
+    min-width: 0;
+    padding: 7px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 650;
+    outline: 0;
+}
+
+.label-options {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding-left: 2px;
+}
+
+.label-option-edit {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.label-option-edit-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.label-color-dot {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    cursor: pointer;
+}
+
+.label-option-name {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 9px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    outline: 0;
+}
+
+.label-option-name:focus {
+    border-color: var(--border-strong);
+}
+
+.label-add-option {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-left: 2px;
+}
+
+.label-add-option-row,
+.label-add-label {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+}
+
+.label-add-label {
+    padding-top: 2px;
+}
+
+/* The add composers reuse .field-input, whose top margin we don't want inline. */
+.label-add-option-row .field-input,
+.label-add-label .field-input,
+.subtask-add .field-input {
+    margin-top: 0;
+}
+
+.mini-add-btn {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 14px;
+    border: 1px solid var(--border-strong);
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.mini-add-btn:hover:not(:disabled) {
+    background: var(--surface-2);
+}
+
+.mini-add-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.icon-btn-sm {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1;
+}
+
+.icon-btn-sm:hover {
+    background: var(--surface-3);
+    color: var(--text);
+}
+
+.icon-btn-sm.danger {
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.icon-btn-sm.danger:hover {
+    color: var(--danger);
+}
+
+/* Curated swatches + a native picker for custom colors. */
+.swatch-picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+.swatch-dot {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border-radius: 999px;
+    border: 2px solid transparent;
+    box-shadow: 0 0 0 1px var(--border) inset;
+    cursor: pointer;
+}
+
+.swatch-dot.selected {
+    border-color: var(--text);
+}
+
+.swatch-custom {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    border: 1px dashed var(--border-strong);
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1;
+    overflow: hidden;
+}
+
+.swatch-custom input[type="color"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+}
+
+/* ----------------------------------------------------- subtasks (per-card checklist) */
+.task-subtask-progress {
+    font-size: 12px;
+    font-family: var(--mono);
+    color: var(--muted);
+}
+
+.subtask-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.subtask-row {
+    display: flex;
+    /* Top-align controls so the grip/checkbox/× stay on the first line when a long
+       title wraps, instead of floating to the middle of a tall row. */
+    align-items: flex-start;
+    gap: 8px;
+    padding: 3px 4px 3px 0;
+    border-radius: 8px;
+}
+
+/* Nudge the fixed-size controls down to sit on the title's first wrapped line
+   (the title has 5px top padding + ~19px line box). */
+.subtask-row .icon-btn-sm {
+    margin-top: 2px;
+}
+
+.subtask-row:hover {
+    background: var(--surface-2);
+}
+
+.subtask-row.dragging {
+    opacity: 0.4;
+}
+
+.subtask-grip {
+    flex: 0 0 auto;
+    cursor: grab;
+    color: var(--faint);
+    font-size: 12px;
+    line-height: 1;
+    padding: 0 2px;
+    margin-top: 6px;
+    user-select: none;
+}
+
+.subtask-check {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    margin-top: 5px;
+    padding: 0;
+    border: 1.5px solid var(--border-strong);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.subtask-check svg {
+    opacity: 0;
+    transition: opacity 120ms ease;
+}
+
+.subtask-row:hover .subtask-check svg {
+    opacity: 0.4;
+}
+
+.subtask-check.checked {
+    border-color: var(--green);
+    background: var(--green);
+    color: #fff;
+}
+
+.subtask-check.checked svg,
+.subtask-row:hover .subtask-check.checked svg {
+    opacity: 1;
+}
+
+.subtask-title {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1.45;
+    padding: 5px 7px;
+    border-radius: 6px;
+    outline: 0;
+    /* It's a <textarea>: wrap long titles and grow to fit (height is set inline in
+       JS). No manual resize handle, no inner scrollbar, and break unbreakable
+       tokens (e.g. long URLs) instead of overflowing. */
+    display: block;
+    resize: none;
+    overflow: hidden;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.subtask-title:hover,
+.subtask-title:focus {
+    background: var(--bg);
+    box-shadow: 0 0 0 1px var(--border) inset;
+}
+
+.subtask-title.done {
+    color: var(--muted);
+    text-decoration: line-through;
+}
+
+.subtask-drop-line {
+    height: 2px;
+    margin: 1px 4px 1px 28px;
+    border-radius: 2px;
+    background: var(--blue);
+}
+
+.subtask-add {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+    margin-top: 8px;
+}
+
+/* ----------------------------------------------------- board-card chips + progress */
+.kanban-card-labels {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 5px;
+}
+
+/* Fixed option color as the background with computed-contrast text (see
+   readableTextOn), so chips stay legible regardless of theme; the border just adds
+   a faint edge so a pale chip still reads on a same-toned surface. */
+.kanban-label-chip {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    padding: 1px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(0, 0, 0, 0.1);
+    font-size: 10.5px;
+    font-weight: 650;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+:root[data-theme="dark"] .kanban-label-chip {
+    border-color: rgba(255, 255, 255, 0.14);
+}
+
+.kanban-card-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 6px;
+}
+
+.kanban-card-metaitem {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--muted);
+    font-size: 11px;
+    font-family: var(--mono);
+}
+
+.kanban-card-metaitem.complete {
+    color: var(--green);
+}
+
+.kanban-card-metaitem svg {
+    opacity: 0.85;
+}
+
+/* ----------------------------------------------------- comments (per-card thread) */
+.comment-list {
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+}
+
+.comment-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.comment-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+}
+
+.comment-author {
+    font-weight: 650;
+    color: var(--text);
+}
+
+.comment-author.agent {
+    color: var(--blue);
+}
+
+.comment-time {
+    color: var(--faint);
+    font-size: 11.5px;
+}
+
+.comment-actions {
+    margin-left: auto;
+    display: inline-flex;
+    gap: 4px;
+    opacity: 0;
+    transition: opacity 120ms ease;
+}
+
+.comment-item:hover .comment-actions,
+.comment-item:focus-within .comment-actions {
+    opacity: 1;
+}
+
+.comment-action {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    padding: 2px 6px;
+    border-radius: 6px;
+}
+
+.comment-action:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.comment-action.danger:hover {
+    color: var(--danger);
+}
+
+.comment-text {
+    margin: 0;
+    color: var(--text-2);
+    font-size: 13px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+/* Comment textareas are short; override .field-textarea's tall min-height + margin. */
+.comment-textarea {
+    margin-top: 0;
+    min-height: 0;
+}
+
+.comment-edit,
+.comment-compose {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.comment-compose {
+    margin-top: 4px;
+}
+
+/* Actions sit at the right; for edits that puts Save rightmost with Cancel to its left. */
+.comment-edit-actions,
+.comment-compose-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+/* Primary action for posting / saving a comment — filled accent so it reads as the
+   main action (matches the modal's Save button) rather than a thin outline. */
+.comment-post-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 32px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.comment-post-btn:hover:not(:disabled) {
+    opacity: 0.9;
+}
+
+.comment-post-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* Breathing room under the editor's last section, below the composer. */
+.task-section-comments {
+    padding-bottom: 12px;
+}
+
+/* ----------------------------------------------------- attachments (card + editor) */
+
+/* The hidden file input — kept out of the visual flow so it never affects layout
+   or pushes the card taller. */
+.kanban-card-file-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+    opacity: 0;
+}
+
+/* Attachment thumbnails + file chips render below the description, above the meta
+   row. They wrap so a long list stays inside the card's width. */
+.kanban-card-attachments {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+/* ~40px thumbnails for image attachments, matching the compact card density.
+   Clicking a thumbnail opens the full-screen preview overlay. */
+.kanban-attachment-thumb {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    cursor: pointer;
+}
+
+.kanban-attachment-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.kanban-attachment-thumb:hover img {
+    filter: brightness(0.92);
+}
+
+/* The × remove button overlays the thumbnail's corner. */
+.kanban-attachment-remove {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 16px;
+    height: 16px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font-size: 13px;
+    line-height: 1;
+}
+
+.kanban-attachment-remove:hover {
+    background: rgba(0, 0, 0, 0.8);
+}
+
+/* File attachments render as compact name chips with a file icon. Clicking a chip
+   opens the file in the OS default app. */
+.kanban-attachment-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    padding: 3px 6px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-size: 11.5px;
+}
+
+.kanban-attachment-chip svg {
+    flex: 0 0 auto;
+    color: var(--muted);
+}
+
+.kanban-attachment-chip-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.kanban-attachment-chip-remove {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 14px;
+    height: 14px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1;
+}
+
+.kanban-attachment-chip-remove:hover {
+    background: var(--surface-3);
+    color: var(--danger);
+}
+
+/* The paperclip attach button sits in the meta row. It's subtle by default and
+   brightens on hover so it reads as an affordance without competing with the
+   counts. The margin-left:auto pushes it to the right edge of the meta row. */
+.kanban-card-attach {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    transition: background 120ms ease, color 120ms ease;
+}
+
+.kanban-card-attach:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+/* ── editor (task modal) attachment styling — roomier than the card's compact set */
+
+.task-attachments {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.task-attachment-thumb {
+    position: relative;
+    width: 64px;
+    height: 64px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+}
+
+.task-attachment-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.task-attachment-remove {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 18px;
+    height: 18px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font-size: 14px;
+    line-height: 1;
+}
+
+.task-attachment-remove:hover {
+    background: rgba(0, 0, 0, 0.8);
+}
+
+.task-attachment-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 5px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-size: 12.5px;
+}
+
+.task-attachment-chip svg {
+    flex: 0 0 auto;
+    color: var(--muted);
+}
+
+.task-attachment-chip-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.task-attachment-chip-remove {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1;
+}
+
+.task-attachment-chip-remove:hover {
+    background: var(--surface-3);
+    color: var(--danger);
+}
+
+.task-attachment-add {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* ── Full-screen attachment image preview overlay ───────────────────────────
+   Mirrors the Lightbox pattern (App.css .lightbox): a fixed dark backdrop with a
+   centered image. Click the backdrop or press Escape to close; the image stops
+   propagation so a click on it doesn't close. */
+.kanban-attachment-preview {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: rgba(0, 0, 0, 0.82);
+    cursor: zoom-out;
+    animation: popover-in 120ms ease;
+}
+
+.kanban-attachment-preview-img {
+    max-width: 92vw;
+    max-height: 92vh;
+    border-radius: 12px;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+    cursor: default;
+}
+
+.kanban-attachment-preview-close {
+    position: absolute;
+    top: 18px;
+    right: 20px;
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff;
+    font-size: 24px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 120ms ease;
+}
+
+.kanban-attachment-preview-close:hover {
+    background: rgba(255, 255, 255, 0.22);
+}
+
+.kanban-attachment-preview-download {
+    position: absolute;
+    top: 18px;
+    right: 66px;
+    height: 36px;
+    padding: 0 14px;
+    display: inline-flex;
+    align-items: center;
+    border: 0;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff;
+    font-size: 13.5px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 120ms ease;
+}
+
+.kanban-attachment-preview-download:hover {
+    background: rgba(255, 255, 255, 0.22);
+}
+
+/* ── Download / Open action buttons (shown on file chips + editor rows) ──────
+   Small icon buttons that appear next to file chips. Download saves the bytes to
+   the Downloads folder; Open launches the file in the OS default app. */
+.kanban-attachment-action {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+}
+
+.kanban-attachment-action:hover {
+    background: var(--surface-3);
+    color: var(--text);
+}
+
+/* Larger variant for the roomier editor chips. */
+.task-attachment-action {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+}
+
+.task-attachment-action:hover {
+    background: var(--surface-3);
+    color: var(--text);
+}

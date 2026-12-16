@@ -1,0 +1,183 @@
+{
+  "format": "chatoss-cli-boot-stream-v1",
+  "cli": "claude",
+  "cliVersion": "2.1.258 (Claude Code)",
+  "variant": "login-shell",
+  "capturedAt": "2026-09-02T17:18:13Z",
+  "captureDurationMs": 31668,
+  "cols": 120,
+  "rows": 34,
+  "command": "/bin/zsh -l -i",
+  "cwd": "/Users/example-user/Documents/chat-oss-projects/chat-oss/.chatoss/worktrees/chat-oss-4ede3575",
+  "shell": "/bin/zsh",
+  "authPresent": false,
+  "exitCode": null,
+  "queryRepliesSent": 0,
+  "notes": "CLI typed into an interactive login shell; the capture includes the shell's own boot output.",
+  "chunks": [
+    {
+      "b64": "G1sxbRtbN20lG1syN20bWzFtG1swbSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgDSANL1VzZXJzL3RoZXRqbWNjYXJ0eS8ubG9jYWwvYmluL2NsYXVkZQ0K",
+      "tMs": 1212
+    },
+    {
+      "b64": "DRtbMG0bWzI3bRtbMjRtG1tKdGhldGptY2NhcnR5QE1hY0Jvb2stUHJvLTIgY2hhdC1vc3MtNGVkZTM1NzUgJSAbW0s=",
+      "tMs": 1212
+    },
+    {
+      "b64": "G1s/MjAwNGg=",
+      "tMs": 1212
+    },
+    {
+      "b64": "LwgvVXNl",
+      "tMs": 1212
+    },
+    {
+      "b64": "cnMv",
+      "tMs": 1212
+    },
+    {
+      "b64": "dGg=",
+      "tMs": 1212
+    },
+    {
+      "b64": "ZQ==",
+      "tMs": 1212
+    },
+    {
+      "b64": "dA==",
+      "tMs": 1212
+    },
+    {
+      "b64": "ag==",
+      "tMs": 1212
+    },
+    {
+      "b64": "bQ==",
+      "tMs": 1212
+    },
+    {
+      "b64": "Yw==",
+      "tMs": 1212
+    },
+    {
+      "b64": "Yw==",
+      "tMs": 1212
+    },
+    {
+      "b64": "YQ==",
+      "tMs": 1212
+    },
+    {
+      "b64": "cg==",
+      "tMs": 1212
+    },
+    {
+      "b64": "dA==",
+      "tMs": 1212
+    },
+    {
+      "b64": "eQ==",
+      "tMs": 1212
+    },
+    {
+      "b64": "Lw==",
+      "tMs": 1212
+    },
+    {
+      "b64": "Lg==",
+      "tMs": 1212
+    },
+    {
+      "b64": "bA==",
+      "tMs": 1212
+    },
+    {
+      "b64": "bw==",
+      "tMs": 1212
+    },
+    {
+      "b64": "Yw==",
+      "tMs": 1212
+    },
+    {
+      "b64": "YQ==",
+      "tMs": 1212
+    },
+    {
+      "b64": "bA==",
+      "tMs": 1212
+    },
+    {
+      "b64": "Lw==",
+      "tMs": 1212
+    },
+    {
+      "b64": "Yg==",
+      "tMs": 1212
+    },
+    {
+      "b64": "aW4=",
+      "tMs": 1212
+    },
+    {
+      "b64": "L2Ns",
+      "tMs": 1212
+    },
+    {
+      "b64": "YQ==",
+      "tMs": 1212
+    },
+    {
+      "b64": "dQ==",
+      "tMs": 1212
+    },
+    {
+      "b64": "ZA==",
+      "tMs": 1212
+    },
+    {
+      "b64": "ZQ==",
+      "tMs": 1212
+    },
+    {
+      "b64": "G1s/MjAwNGwNDQo=",
+      "tMs": 1212
+    },
+    {
+      "b64": "GzcbW3IbOBtbPzI1aA==",
+      "tMs": 1522
+    },
+    {
+      "b64": "G1s/MTA0OWgbWzJKG1tIG1s/MTAwMGgbWz8xMDAyaBtbPzEwMDNoG1s/MTAwNmgbWz8yNWw=",
+      "tMs": 1582
+    },
+    {
+      "b64": "G1s/MjAwNGgbWz8xMDA0aBtbPzIwMzFo",
+      "tMs": 1585
+    },
+    {
+      "b64": "G10wO+KcsyBDbGF1ZGUgQ29kZQc=",
+      "tMs": 1586
+    },
+    {
+      "b64": "G1tIDRtbMUIbWzM4OzI7MjE1OzExOTs4N20g4paQG1s0ODsyOzA7MDswbeKWm+KWiOKWiOKWiOKWm+KWiBtbMTJHG1szOW0bWzQ5bRtbMW1DbGF1ZGUgQ29kZRtbMjRHG1syMm0bWzM4OzI7MTUzOzE1MzsxNTNtdjIuMS4yNTgNG1sxQhtbMzg7MjsyMTU7MTE5Ozg3beKWneKWnBtbNDg7MjswOzA7MG3ilojilojilojilojilogbWzQ5beKWiOKWgBtbMTJHG1szODsyOzE1MzsxNTM7MTUzbU9wdXMgNSAoMU0gY29udGV4dCkgwrcgQVBJIFVzYWdlIEJpbGxpbmcNG1sxQhtbMzg7MjsyMTU7MTE5Ozg3bSAg4pad4padIOKWneKWnSAgG1sxMkcbWzM4OzI7MTUzOzE1MzsxNTNtfi9Eb2N1bWVudHMvY2hhdC1vc3MtcHJvamVjdHMvY2hhdC1vc3MvLmNoYXRvc3Mvd29ya3RyZWVzL2NoYXQtb3NzLTRlZGUzNTc1DRtbMTAyQxtbMjVC4pePIGhpZ2ggwrcgL2VmZm9ydA0bWzFCG1szODsyOzEzNjsxMzY7MTM2beKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgA0bWzFCG1szOW3ina/CoBtbMm1UcnkgInJlZmFjdG9yIHVzZUthbmJhbkNoYXQudHMiDRtbMUIbWzIybRtbMzg7MjsxMzY7MTM2OzEzNm3ilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilA==",
+      "tMs": 1607
+    },
+    {
+      "b64": "gOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgA0bWzJDG1sxQhtbMzg7MjsyNTU7MTkzOzdt4pqgIFRyYW5zY3JpcHQgc2F2aW5nIGlzIG9mZiDigJQgaW5oZXJpdGVkIENMQVVERV9DT0RFX0NISUxEX1NFU1NJT04gbWFya2VyG1szODsyOzE1MzsxNTM7MTUzbSDCtyByZXN0YXJ0IHdpdGggQ0xBVURFX0NPREVfRk9SQ0VfU0VTU0lPTl9QReKApg0bWzJDG1sxQhtbMzg7MjsyNTU7MTkzOzdt4o+14o+1IGF1dG8gbW9kZSBvbhtbMzg7MjsxNTM7MTUzOzE1M20gKHNoaWZ0K3RhYiB0byBjeWNsZSkbWzM5bRtbMzQ7MUgbWzMxOzNIG1s/MjVo",
+      "tMs": 1607
+    },
+    {
+      "b64": "G1s+MHEbW2M=",
+      "tMs": 1642
+    },
+    {
+      "b64": "G1s/MjVsG1tIDRtbOTJDG1syOEIbWzM4OzI7MjU1OzEwNzsxMjhtTm90IGxvZ2dlZCBpbiDCtyBSdW4gL2xvZ2luG1szOW0bWzM0OzFIG1szMTszSBtbPzI1aA==",
+      "tMs": 11592
+    },
+    {
+      "b64": "G1s/MTAwNmwbWz8xMDAzbBtbPzEwMDJsG1s/MTAwMGwbWz8yNWgbWzx1G1s/MTA0OWwbWz40bRtbPzEwMDZsG1s/MTAwM2wbWz8xMDAybBtbPzEwMDBsGyhCDxtbPjRtG1s8dRtbPzEwMDRsG1s/MjAzMWwbWz8yMDA0bBtbPzI1aBs3G1tyGzgbWz8yNWgbWz40bRtbPHUbWz8xMDA0bBtbPzIwMzFsG1s/MjAwNGw=",
+      "tMs": 31627
+    }
+  ]
+}

@@ -1,0 +1,105 @@
+/* The host-owned live-preview overlay for .aip apps with the `preview`
+   capability. Full-bleed inside the section area, with a slim titlebar (app
+   name + close) and a collapsible diagnostics strip under the stage.
+
+   🔴 z-index: this overlay is ALWAYS launched BY an app (window.chatoss.
+   preview.launch), and an open .aip app's window is `.app-external-overlay` at
+   z 100 (App.css) — so anything below 100 is invisible by construction. It sat
+   at z 40 while its own comment claimed it "renders OVER the app overlays",
+   which is why the Create .aip's live preview never appeared. 120 puts it above
+   the launching app's frame while staying below the host's own chrome, per the
+   documented contract in SectionSwitcher.css:
+       section content < app overlay (100) < PREVIEW (120) < dock ctx menu (180)
+       < modal overlay (200)
+   Keeping it under the dock context menu and the modal overlay matters: the
+   user must still be able to switch sections, and an approval/consent modal
+   triggered by the previewed app must still outrank the preview. */
+
+.preview-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 120;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+}
+
+.preview-overlay-titlebar {
+    flex: 0 0 auto;
+    height: 38px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px 0 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+}
+
+.preview-overlay-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.preview-overlay-drag {
+    flex: 1 1 auto;
+    align-self: stretch;
+    min-width: 0;
+}
+
+.preview-overlay-btn {
+    flex: 0 0 auto;
+    width: 26px;
+    height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 16px;
+    cursor: pointer;
+}
+
+/* `var(--hover)` was here — a token that exists in NO stylesheet in this repo,
+   so the close button had no hover feedback at all. Use the real surface token
+   (the same one .app-runtime-close and .modal-close hover to). */
+.preview-overlay-btn:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.preview-overlay-stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    position: relative;
+}
+
+.preview-overlay-container {
+    position: absolute;
+    inset: 0;
+}
+
+.preview-overlay-loading,
+.preview-overlay-error {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 24px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.preview-overlay-error strong {
+    color: var(--text);
+    font-size: 14px;
+}

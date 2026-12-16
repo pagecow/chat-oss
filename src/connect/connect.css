@@ -1,0 +1,906 @@
+/* In Connect mode the app-shell is a single cell the connect-shell fills with its
+   own grid. The explicit row track is REQUIRED (WKWebView is strict): without it
+   the shell's implicit row grows to content height and the main column stops
+   scrolling / slides under the bottom dock — same gotcha as Kanban/Code. */
+.app-shell.app-shell--connect {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+}
+
+.connect-shell {
+    position: relative;
+    height: 100%;
+    min-width: 0;
+    display: grid;
+    /* Sidebar is fixed (must match SIDEBAR_WIDTH in ConnectSection.tsx — the
+       resize math offsets the pointer by it); the chat pane is user-resizable
+       (--connect-chat-pane-w, set inline); the main column takes the rest. */
+    --connect-side-w: 280px;
+    --connect-chat-w: var(--connect-chat-pane-w, 460px);
+    grid-template-columns: var(--connect-side-w) var(--connect-chat-w) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    background: var(--bg);
+}
+
+.connect-shell--collapsed {
+    --connect-side-w: 0px;
+}
+.connect-shell--collapsed .connect-sidebar {
+    opacity: 0;
+    pointer-events: none;
+    overflow: hidden;
+    padding: 0;
+    border-right: none;
+}
+
+.connect-shell--chat-collapsed {
+    --connect-chat-w: 0px;
+}
+.connect-shell--chat-collapsed .connect-chat-pane {
+    opacity: 0;
+    pointer-events: none;
+    overflow: hidden;
+    padding: 0;
+}
+.connect-shell--chat-collapsed .connect-pane-resize {
+    display: none;
+}
+
+/* While dragging the resize handle, suspend transitions so the pane tracks the
+   pointer 1:1. */
+.connect-shell--resizing .connect-chat-pane,
+.connect-shell--resizing .connect-sidebar {
+    transition: none;
+}
+
+
+/* ── Column 2: the Connect chat pane ──────────────────────────────────── */
+.connect-chat-pane {
+    grid-column: 2;
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    /* Let the composer's model/reasoning popovers open out of the pane without
+       being clipped; lift above the main column (same as the Kanban pane). */
+    overflow: visible;
+    z-index: 6;
+    padding: 0 16px 12px;
+    background: var(--bg);
+}
+.connect-chat-pane::after {
+    content: "";
+    position: absolute;
+    top: 14px;
+    bottom: 14px;
+    right: 0;
+    width: 1px;
+    background: var(--border);
+}
+
+/* Draggable strip across the top; also hosts History / New / Copy. */
+.connect-chat-titlebar {
+    flex: 0 0 auto;
+    height: 38px;
+    margin: 0 -16px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-right: 12px;
+}
+.connect-titlebar-drag {
+    flex: 1 1 auto;
+    align-self: stretch;
+    min-width: 0;
+}
+/* With the sidebar hidden the chat pane becomes leftmost — clear the traffic
+   lights + floating toggles (wider in the packaged app). */
+.connect-shell--collapsed .connect-chat-titlebar {
+    padding-left: 88px;
+}
+/* Traffic-light clearance — macOS only (no lights on Windows/Linux). */
+.tauri.platform-macos .connect-shell--collapsed .connect-chat-titlebar {
+    padding-left: 168px;
+}
+
+/* Chat history popover (titlebar). */
+.connect-chat-history {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+.connect-history-popover {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    width: 280px;
+    max-height: 50vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 5px;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    background: var(--elevated);
+    box-shadow: var(--shadow);
+    z-index: 40;
+    animation: popover-in 120ms ease;
+}
+.connect-history-empty {
+    padding: 10px;
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+.connect-history-row {
+    display: flex;
+    align-items: center;
+    border-radius: 8px;
+}
+.connect-history-row:hover,
+.connect-history-row.active {
+    background: var(--surface-2);
+}
+.connect-history-open {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 8px;
+    border: none;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 0.8rem;
+    text-align: left;
+    cursor: pointer;
+}
+.connect-history-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.connect-history-time {
+    flex: none;
+    font-size: 0.7rem;
+    color: var(--faint);
+}
+.connect-history-dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+}
+.connect-history-dot.is-running {
+    background: var(--blue);
+}
+.connect-history-dot.is-awaiting {
+    background: var(--amber);
+}
+.connect-history-dot.is-unread {
+    background: var(--green);
+}
+.connect-history-delete {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    margin-right: 4px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    opacity: 0;
+}
+.connect-history-row:hover .connect-history-delete {
+    opacity: 1;
+}
+.connect-history-delete:hover {
+    color: var(--danger);
+    background: var(--surface-3);
+}
+
+/* Transcript */
+.connect-chat-thread {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 4px 0 8px;
+}
+.connect-chat-messages {
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 8px 4px;
+}
+.connect-chat-thread .msg-body {
+    font-size: 14px;
+    line-height: 1.62;
+}
+.connect-chat-thread .msg-body pre {
+    max-width: 100%;
+    overflow: auto;
+}
+
+.connect-chat-bubble {
+    cursor: pointer;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-size: 14px;
+    line-height: 1.5;
+    transition: border-color 130ms ease, box-shadow 130ms ease;
+}
+.connect-chat-bubble:hover {
+    border-color: var(--border-strong);
+}
+.connect-chat-bubble:focus-visible {
+    outline: 0;
+    border-color: var(--focus-border);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.connect-chat-edit {
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding: 8px;
+    border-radius: 14px;
+}
+
+.connect-chat-welcome {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 8px;
+    padding: 24px 16px;
+}
+.connect-chat-welcome h1 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--text);
+}
+.connect-chat-welcome p {
+    margin: 0;
+    max-width: 340px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.55;
+}
+.connect-chat-starters {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 10px;
+    width: 100%;
+    max-width: 340px;
+}
+.connect-chat-starter {
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--text-2);
+    font: inherit;
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease;
+}
+.connect-chat-starter:hover {
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+    color: var(--text);
+}
+
+/* Composer (global .composer supplies the shell). */
+.connect-chat-composer {
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 8px;
+    border-radius: 14px;
+}
+.connect-chat-composer .composer-input,
+.connect-chat-edit .composer-input {
+    font-size: 14px;
+    max-height: 200px;
+}
+.connect-chat-composer .composer-row,
+.connect-chat-edit .composer-row {
+    gap: 8px;
+}
+.connect-chat-composer .composer-controls,
+.connect-chat-composer .composer-actions,
+.connect-chat-edit .composer-controls,
+.connect-chat-edit .composer-actions {
+    gap: 6px;
+}
+.connect-chat-composer .model-name-text,
+.connect-chat-edit .model-name-text {
+    max-width: 110px;
+}
+.connect-chat-composer .reasoning-pill {
+    gap: 5px;
+    padding: 0 9px;
+    font-size: 11.5px;
+}
+
+/* Cap the model popover to the pane's (variable) width so it stays inside the
+   pane (same rationale as the Kanban pane's cap). */
+.connect-chat-pane .model-popover {
+    width: 360px;
+    max-width: calc(var(--connect-chat-pane-w, 360px) - 24px);
+}
+.connect-chat-pane .model-popover-param {
+    width: 300px;
+}
+.connect-chat-pane .model-list {
+    max-height: 38vh;
+}
+
+/* Footer: capability note (left) ⟷ token gauge (right). */
+.connect-chat-hint {
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 4px 0;
+    color: var(--muted);
+    font-size: 11px;
+}
+.connect-chat-hint .composer-hint__tokens {
+    font-family: var(--mono);
+}
+.connect-chat-hint-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The resize handle between the chat pane and the main column. */
+.connect-pane-resize {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--connect-side-w) + var(--connect-chat-pane-w, 460px));
+    width: 10px;
+    transform: translateX(-5px);
+    z-index: 9;
+    cursor: col-resize;
+}
+.connect-pane-resize::after {
+    content: "";
+    position: absolute;
+    top: 14px;
+    bottom: 14px;
+    left: 4px;
+    width: 2px;
+    border-radius: 2px;
+    background: transparent;
+    transition: background 120ms ease;
+}
+.connect-pane-resize:hover::after,
+.connect-pane-resize.dragging::after {
+    background: var(--border-strong);
+}
+
+
+/* ── Column 1: the connections sidebar ────────────────────────────────────── */
+.connect-sidebar {
+    grid-column: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--border);
+    background: var(--bg-sidebar);
+    /* Clear the traffic lights + window-controls row at the top. */
+    padding: 48px 12px 14px;
+}
+.connect-side-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 1.02rem;
+    font-weight: 650;
+    color: var(--text);
+    padding: 0 6px;
+    letter-spacing: -0.01em;
+}
+.connect-side-count {
+    font-size: 0.7rem;
+    font-weight: 500;
+    color: var(--muted);
+    background: var(--surface-2);
+    border-radius: 999px;
+    padding: 1px 7px;
+}
+.connect-side-sub {
+    margin: 4px 0 10px;
+    padding: 0 6px;
+    font-size: 0.75rem;
+    line-height: 1.45;
+    color: var(--muted);
+}
+.connect-side-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 2px 0;
+}
+.connect-side-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 8px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 0.82rem;
+    text-align: left;
+    cursor: default;
+}
+.connect-side-row:hover {
+    background: var(--surface-2);
+}
+.connect-side-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 550;
+}
+.connect-side-tools {
+    flex: none;
+    font-size: 0.68rem;
+    color: var(--faint);
+}
+.connect-side-empty {
+    padding: 10px 8px;
+    font-size: 0.78rem;
+    line-height: 1.5;
+    color: var(--muted);
+}
+.connect-side-hint {
+    flex: 0 0 auto;
+    margin: 10px 2px 0;
+    padding: 0 6px;
+    font-size: 0.7rem;
+    line-height: 1.5;
+    color: var(--faint);
+}
+
+/* Status dot shared by sidebar rows + connected cards. */
+.connect-status-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--faint);
+}
+.connect-status-dot.is-ready {
+    background: var(--green);
+}
+.connect-status-dot.is-connecting {
+    background: var(--amber);
+    animation: connect-pulse 1.1s ease-in-out infinite;
+}
+.connect-status-dot.is-error {
+    background: var(--danger);
+}
+.connect-status-dot.is-disabled {
+    background: var(--faint);
+}
+@keyframes connect-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+}
+
+/* ── Column 3: the manage/featured main column ────────────────────────────── */
+.connect-main {
+    grid-column: 3;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg);
+}
+.connect-main-drag {
+    flex: 0 0 auto;
+    height: 38px;
+}
+.connect-main-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 6px 28px 40px;
+}
+.connect-main-inner {
+    width: 100%;
+    max-width: 860px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+}
+.connect-header h1 {
+    margin: 0 0 6px;
+    font-size: 1.5rem;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    color: var(--text);
+}
+.connect-header p {
+    margin: 0;
+    max-width: 640px;
+    font-size: 0.86rem;
+    line-height: 1.55;
+    color: var(--muted);
+}
+
+.connect-group {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.connect-group-head {
+    margin: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text);
+}
+.connect-group-note {
+    font-size: 0.72rem;
+    font-weight: 400;
+    color: var(--faint);
+}
+
+/* Connected-server cards. */
+.connect-server-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 13px 15px;
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    background: var(--surface);
+}
+.connect-server-top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.connect-server-name {
+    flex: none;
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--text);
+}
+.connect-server-meta {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.72rem;
+    color: var(--faint);
+    font-family: var(--mono);
+}
+.connect-server-status {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.72rem;
+    color: var(--muted);
+}
+.connect-server-error {
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.45;
+    color: var(--danger);
+    word-break: break-word;
+}
+.connect-server-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.connect-server-actions .spacer {
+    flex: 1 1 auto;
+}
+
+/* Enable toggle (a small switch). */
+.connect-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 0.75rem;
+    color: var(--muted);
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    padding: 0;
+    font-family: inherit;
+}
+.connect-toggle-track {
+    width: 30px;
+    height: 18px;
+    border-radius: 999px;
+    background: var(--surface-3);
+    border: 1px solid var(--border-strong);
+    position: relative;
+    transition: background 130ms ease, border-color 130ms ease;
+}
+.connect-toggle.on .connect-toggle-track {
+    background: var(--green);
+    border-color: var(--green);
+}
+.connect-toggle-knob {
+    position: absolute;
+    top: 1px;
+    left: 1px;
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    transition: transform 130ms ease;
+}
+.connect-toggle.on .connect-toggle-knob {
+    transform: translateX(12px);
+}
+
+/* Featured-connector grid. */
+.connect-featured-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 12px;
+}
+.connect-featured-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 15px;
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    background: var(--surface);
+}
+.connect-featured-top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.connect-featured-glyph {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+}
+.connect-featured-name {
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--text);
+}
+.connect-featured-desc {
+    margin: 0;
+    flex: 1 1 auto;
+    font-size: 0.78rem;
+    line-height: 1.5;
+    color: var(--muted);
+}
+.connect-featured-card .connect-btn {
+    align-self: flex-start;
+}
+.connect-featured-connected {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.75rem;
+    color: var(--green);
+    font-weight: 550;
+}
+
+/* Buttons (mirror .models-btn). */
+.connect-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 9px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 550;
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease;
+}
+.connect-btn:hover {
+    background: var(--surface-2);
+}
+.connect-btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-fg);
+}
+.connect-btn.primary:hover {
+    filter: brightness(0.96);
+}
+.connect-btn.danger:hover {
+    color: var(--danger);
+    border-color: var(--danger);
+}
+.connect-btn:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+/* Custom-server banner. */
+.connect-custom-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 13px 15px;
+    border: 1px dashed var(--border-strong);
+    border-radius: 13px;
+    color: var(--muted);
+    font-size: 0.8rem;
+    line-height: 1.5;
+}
+
+/* ── The connect sheet (modal over the section) ──────────────────────────── */
+.connect-sheet-overlay {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, #000 32%, transparent);
+    backdrop-filter: blur(2px);
+    z-index: 60;
+}
+.connect-sheet {
+    width: min(92vw, 440px);
+    max-height: 84vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 20px;
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    background: var(--elevated);
+    box-shadow: var(--shadow);
+}
+.connect-sheet h2 {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 1.05rem;
+    font-weight: 650;
+    color: var(--text);
+}
+.connect-sheet-desc {
+    margin: -6px 0 0;
+    font-size: 0.8rem;
+    line-height: 1.5;
+    color: var(--muted);
+}
+.connect-sheet-note {
+    margin: 0;
+    padding: 9px 11px;
+    border-radius: 9px;
+    background: var(--surface-2);
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: var(--muted);
+}
+.connect-sheet label {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-2);
+}
+.connect-sheet input[type='text'],
+.connect-sheet input[type='password'] {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 9px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.82rem;
+}
+.connect-sheet input:focus-visible {
+    outline: 0;
+    border-color: var(--focus-border);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+}
+.connect-sheet-help {
+    font-size: 0.72rem;
+    font-weight: 400;
+    color: var(--muted);
+}
+.connect-sheet-help button {
+    border: none;
+    background: transparent;
+    padding: 0;
+    color: var(--blue);
+    font: inherit;
+    cursor: pointer;
+}
+.connect-sheet-error {
+    margin: 0;
+    font-size: 0.78rem;
+    line-height: 1.45;
+    color: var(--danger);
+    word-break: break-word;
+}
+.connect-sheet-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+.connect-sheet-tabs {
+    display: flex;
+    gap: 6px;
+}
+.connect-sheet-tab {
+    padding: 5px 11px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.75rem;
+    font-weight: 550;
+    cursor: pointer;
+}
+.connect-sheet-tab.active {
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+    color: var(--text);
+}

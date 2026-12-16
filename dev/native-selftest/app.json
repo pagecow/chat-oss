@@ -1,0 +1,25 @@
+{
+    "id": "com.example.native-selftest",
+    "name": "Native Self-Test",
+    "version": "0.1.0",
+    "description": "Dev harness: exercises ChatOSS native capabilities in the packaged app and reports PASS / FAIL / SKIP. Grows one check per capability as the native-surfaces program lands them.",
+    "entry": "index.html",
+    "icon": "icon.svg",
+    "capabilities": ["notifications", "webview", "clipboardRead", "clipboardWrite", "hostHttp", "globalShortcut", "openExternal", "background"],
+    "webviewAllowlist": ["wikipedia.org", "example.com"],
+    "httpAllowlist": ["example.com", "localhost"],
+    "shortcuts": ["CmdOrCtrl+Shift+K"],
+    "openExternalAllowlist": ["example.com"],
+    "backgroundTasks": [
+        {
+            "id": "bg-tick",
+            "name": "Background tick",
+            "description": "Bumps a saved counter each fire, so you can see it ran while the window was closed.",
+            "trigger": { "type": "interval", "minutes": 5 }
+        }
+    ],
+    "dataStoreRequests": [],
+    "toolsStoreRequests": [],
+    "scopedDataKeys": ["selftest.scratch", "selftest.background"],
+    "scopedTools": []
+}

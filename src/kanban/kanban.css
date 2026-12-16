@@ -1,0 +1,191 @@
+/* ============================================================ Kanban section
+   Layout for the Kanban mode. Three columns:
+       [ library sidebar ] [ chat pane ] [ board ]
+   The library (projects + nested chats) and the chat pane (transcript + composer)
+   bring their own component styles in co-located files; this file owns the shell
+   grid, the collapse-both behavior, the chat-pane resize handle, and the board. */
+
+/* In Kanban mode the app-shell is a single cell that the kanban-shell fills with
+   its own internal grid (overrides the Chat section's two-column grid). */
+.app-shell.app-shell--kanban {
+    grid-template-columns: minmax(0, 1fr);
+    /* Constrain the shell's single implicit row to its definite height (viewport −
+       dock). Without this the row grows to the chat pane's full content height, so
+       .kanban-shell (height:100%) can't resolve and the composer ends up pushed
+       below the bottom dock with no scroll. */
+    grid-template-rows: minmax(0, 1fr);
+}
+
+.kanban-shell {
+    position: relative;
+    /* Fill .app-shell (which now leaves room for the bottom dock) rather than the
+       whole viewport. */
+    height: 100%;
+    min-width: 0;
+    display: grid;
+    /* Library is a fixed width (--kanban-lib-w, must match LIBRARY_WIDTH in
+       KanbanSection.tsx); the chat pane is user-resizable via --kanban-chat-w
+       (derived from --kanban-chat-pane-w, set there); the board takes the rest.
+       Both tracks are driven by these vars so the library and chat pane collapse
+       independently — any combination composes without extra grid rules. */
+    --kanban-lib-w: 300px;
+    --kanban-chat-w: var(--kanban-chat-pane-w, 420px);
+    grid-template-columns: var(--kanban-lib-w) var(--kanban-chat-w) minmax(0, 1fr);
+    /* Single bounded row so the columns (library/chat/board) fill exactly the shell
+       height — keeps the chat transcript + board scrollable rather than growing to
+       content and overflowing past the bottom dock. */
+    grid-template-rows: minmax(0, 1fr);
+    background: var(--bg);
+    transition: grid-template-columns 180ms ease;
+}
+
+/* Collapse just the library; the chat pane stays open beside the board. */
+.kanban-shell--library-collapsed {
+    --kanban-lib-w: 0px;
+}
+
+.kanban-shell--library-collapsed .kanban-library {
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* Collapse just the chat pane; the board grows to fill its track. Clip the pane
+   (it normally overflows for popovers) so nothing bleeds past the 0-width track,
+   and drop the resize handle — there's no pane edge left to drag. */
+.kanban-shell--chat-collapsed {
+    --kanban-chat-w: 0px;
+}
+
+.kanban-shell--chat-collapsed .kanban-chat-pane {
+    opacity: 0;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.kanban-shell--chat-collapsed .kanban-pane-resize {
+    display: none;
+}
+
+/* When BOTH the library and chat pane are collapsed the board becomes leftmost, so
+   its title would slide under the floating top-left controls (traffic lights +
+   toggles). Push the title clear of them — a wider offset in the packaged app,
+   where the controls are inset past the macOS traffic lights (.tauri, left: 90px). */
+.kanban-shell--library-collapsed.kanban-shell--chat-collapsed .kanban-board-topbar {
+    padding-left: 88px;
+}
+
+/* Traffic-light clearance — macOS only (no lights on Windows/Linux). */
+.tauri.platform-macos .kanban-shell--library-collapsed.kanban-shell--chat-collapsed .kanban-board-topbar {
+    padding-left: 168px;
+}
+
+/* With the library hidden the chat pane becomes leftmost, so grow its draggable
+   titlebar to clear the macOS traffic lights and the floating toggle. */
+.kanban-shell--library-collapsed .kanban-chat-titlebar {
+    height: 50px;
+}
+
+/* While dragging the resize handle, drop the column transition so the pane tracks
+   the pointer instead of easing behind it. */
+.kanban-shell--resizing {
+    transition: none;
+}
+
+.kanban-library {
+    transition: opacity 160ms ease;
+}
+
+/* Drag handle between the chat pane and the board — resize the chat pane. A wide
+   invisible hit area with a thin line that lights up on hover/drag. */
+.kanban-pane-resize {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--kanban-lib-w) + var(--kanban-chat-pane-w, 420px));
+    width: 10px;
+    transform: translateX(-5px);
+    z-index: 9;
+    cursor: col-resize;
+}
+
+.kanban-pane-resize::after {
+    content: "";
+    position: absolute;
+    top: 14px;
+    bottom: 14px;
+    left: 4px;
+    width: 2px;
+    border-radius: 2px;
+    background: transparent;
+    transition: background 120ms ease;
+}
+
+.kanban-pane-resize:hover::after,
+.kanban-pane-resize.dragging::after {
+    background: var(--blue);
+}
+
+/* ---------------------------------------------------------- board area (right) */
+
+.kanban-board-area {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    display: grid;
+    grid-template-rows: 40px minmax(0, 1fr);
+    background: var(--bg);
+}
+
+.kanban-board-topbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 18px;
+}
+
+.kanban-board-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.kanban-board-canvas {
+    min-height: 0;
+    overflow: auto;
+    /* Horizontal padding lives on .kanban-columns (the scrolling flex row) instead
+       of here: a scroll container's padding-right is dropped at the end of the
+       scroll, leaving the last column flush against the window edge. */
+    padding: 16px 0 24px;
+}
+
+.kanban-empty {
+    /* No board selected → no topbar row, so span the whole board grid. */
+    grid-row: 1 / -1;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    text-align: center;
+    padding: 24px;
+}
+
+.kanban-empty h1 {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.kanban-empty p {
+    margin: 0;
+    max-width: 340px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.5;
+}

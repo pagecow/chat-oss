@@ -1,0 +1,34 @@
+/* Shared Explorer / tab / Quick Open file icons. Restrained VS Code-inspired hues;
+   every glyph remains legible at 16px and inherits the app's light/dark theme. */
+.file-icon {
+    display: block;
+    flex: 0 0 auto;
+    color: var(--muted);
+    overflow: visible;
+}
+.file-icon--folder { color: #86a2be; }
+.file-icon--typescript { color: #3b86c6; }
+.file-icon--javascript { color: #c5a532; }
+.file-icon--react { color: #36a8c6; }
+.file-icon--json { color: #c39a3b; }
+.file-icon--css { color: #6586c8; }
+.file-icon--html { color: #d4774f; }
+.file-icon--markdown { color: #749fc2; }
+.file-icon--rust { color: #ba7957; }
+.file-icon--python { color: #5795b5; }
+.file-icon--yaml { color: #a578ba; }
+.file-icon--toml { color: #9298a3; }
+.file-icon--shell { color: #6a9f78; }
+.file-icon--image { color: #a17cbd; }
+.file-icon--test { color: #69a477; }
+.file-icon--git { color: #c1765a; }
+.file-icon--env,
+.file-icon--lock { color: #b19a54; }
+.file-icon--package { color: #b58a61; }
+[data-theme='dark'] .file-icon--javascript { color: #d8bc52; }
+[data-theme='dark'] .file-icon--json { color: #d0ab52; }
+[data-theme='dark'] .file-icon--toml { color: #a7adb8; }
+[data-theme='dark'] .file-icon--folder { color: #93aecb; }
+@media (prefers-reduced-motion: no-preference) {
+    .file-icon { transition: color 120ms ease; }
+}

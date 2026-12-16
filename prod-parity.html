@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChatOSS prod-parity harness</title>
+  <script>
+    // 🔴 ARM THE ERROR LISTENER FIRST — before ANY module code loads. This
+    // one-line listener is what solved the two-day hunt: the esbuild
+    // dead-store defect threw ReferenceError inside xterm's DECRQM handler,
+    // xterm swallowed the write callback, and no channel anywhere surfaced
+    // the exception. Arming window.onerror in the FIRST script of the page
+    // (before the bundle executes) is what named the bug in one probe run.
+    // The harness (scripts/prod-parity-repro.mjs) reads this array after
+    // every fixture and fails on any entry.
+    window.__PROD_PARITY_ERRORS__ = [];
+    window.addEventListener('error', function (event) {
+      window.__PROD_PARITY_ERRORS__.push({
+        message: String(event.message || event.error || 'unknown error'),
+        source: event.filename || '',
+        lineno: event.lineno || 0,
+        colno: event.colno || 0,
+      });
+    });
+    window.addEventListener('unhandledrejection', function (event) {
+      var reason = event.reason;
+      window.__PROD_PARITY_ERRORS__.push({
+        message: 'unhandledrejection: ' + String((reason && reason.message) || reason),
+        source: '',
+        lineno: 0,
+        colno: 0,
+      });
+    });
+  </script>
+</head>
+<body>
+  <div id="prod-parity-mount"></div>
+  <script type="module" src="/src/prodParityEntry.ts"></script>
+</body>
+</html>

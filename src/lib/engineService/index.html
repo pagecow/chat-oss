@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agent Engine</title>
+</head>
+<body>
+  <!-- The platform agent engine service. This app is never shown in the dock:
+       the app-to-app runtime boots it HEADLESS (offscreen sandboxed frame)
+       whenever another app calls com.chatoss.engine.*. It loads the engine
+       module, builds the default tool executor, and registers its exported
+       APIs — nothing else. -->
+  <script src="engine.js"></script>
+  <script src="serviceTools.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

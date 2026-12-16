@@ -1,0 +1,271 @@
+/* Reorderable app switcher in the bottom dock. Pills remain discrete; the active
+   one gets an elevated surface and drag targets get an insertion marker. */
+
+.section-switcher {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    user-select: none;
+}
+
+.section-switcher-opt {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    /* No gap: the label carries its own animated margin so a collapsed label
+       leaves the pill perfectly centered on its icon. */
+    gap: 0;
+    height: 32px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 550;
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease, opacity 140ms ease,
+        padding 200ms ease;
+}
+
+.section-switcher-opt.active {
+    padding: 0 12px;
+}
+
+/* 🔴 Label on the ACTIVE app only (owner decision, 2026-07-16): inactive pills
+   are icon-only (their name shows as a hover tooltip); switching apps animates
+   the active pill open. Compact mode (narrow window) hides even this label. */
+.section-switcher-label {
+    max-width: 0;
+    opacity: 0;
+    margin-left: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    transition: max-width 200ms ease, opacity 160ms ease, margin-left 200ms ease;
+}
+
+.section-switcher-opt.active .section-switcher-label {
+    max-width: 140px;
+    opacity: 1;
+    margin-left: 7px;
+}
+
+.section-switcher-opt svg {
+    flex: 0 0 auto;
+}
+
+/* Left-side built-ins wrap their glyph in a colored span (brand color flows
+   into the SVG's currentColor strokes). */
+.section-switcher-glyph {
+    display: inline-flex;
+    align-items: center;
+}
+
+/* All pill icons render at the same size in every mode. */
+.section-switcher-opt svg,
+.section-switcher-icon,
+.section-switcher-letter {
+    width: 17px;
+    height: 17px;
+}
+
+/* ── Compact mode: even the active label hides (narrow window) ─────────────
+   AppDock flips this on when the dock would overflow the window. */
+.section-switcher--compact .section-switcher-label {
+    display: none;
+}
+
+/* Hover tooltip (same look as the utility buttons' data-tooltip) for every
+   pill whose label isn't visible: inactive pills always, the active pill only
+   in compact mode. :not(.drop-after)/:not(.is-dragging) keep it clear of the
+   drag-reorder insertion marker, which also uses ::after. */
+.section-switcher-opt:not(.active):not(.drop-after):not(.is-dragging)::after,
+.section-switcher--compact .section-switcher-opt:not(.drop-after):not(.is-dragging)::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%) translateY(2px);
+    padding: 4px 9px;
+    border-radius: 7px;
+    border: 1px solid var(--border-strong);
+    background: var(--elevated);
+    color: var(--text);
+    font-size: 11.5px;
+    font-weight: 550;
+    line-height: 1;
+    white-space: nowrap;
+    box-shadow: var(--shadow);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 120ms ease, transform 120ms ease;
+    z-index: 30;
+}
+.section-switcher-opt:not(.active):not(.drop-after):not(.is-dragging):hover::after,
+.section-switcher-opt:not(.active):not(.drop-after):not(.is-dragging):focus-visible::after,
+.section-switcher--compact .section-switcher-opt:not(.drop-after):not(.is-dragging):hover::after,
+.section-switcher--compact .section-switcher-opt:not(.drop-after):not(.is-dragging):focus-visible::after {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+}
+
+/* Installed .aip apps show their manifest icon in place of a glyph. */
+.section-switcher-icon {
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    object-fit: cover;
+    pointer-events: none;
+}
+
+/* Icon-less installed apps fall back to a first-letter chip. */
+.section-switcher-letter {
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    background: var(--surface-2);
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--muted);
+}
+
+.section-switcher-opt:hover {
+    background: var(--surface-2);
+    color: var(--text-2);
+}
+
+/* Selected pill: its own elevated surface (the old sliding thumb's look), so it
+   reads as pressed. The :hover override keeps it from re-tinting to the plain
+   hover surface (which would read as deselected). */
+.section-switcher-opt.active,
+.section-switcher-opt.active:hover {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 0 0 0.5px var(--border);
+}
+
+.section-switcher-opt[draggable='true'] {
+    cursor: default;
+}
+
+.section-switcher-opt.is-dragging {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.section-switcher-opt.drop-before::before,
+.section-switcher-opt.drop-after::after {
+    content: '';
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--accent);
+    pointer-events: none;
+}
+
+.section-switcher-opt.drop-before::before {
+    left: -4px;
+}
+
+.section-switcher-opt.drop-after::after {
+    right: -4px;
+}
+
+/* ── Running section: the divider + open-but-hidden apps ─────────────────────
+   A macOS-dock-style divider between the pinned (reorderable) pills and the
+   running-but-unpinned apps: external apps that are OPEN (mounted) but hidden
+   from the dock (dockVisible false) have no pill of their own, so they render
+   here in a divided third section. The divider is two thin vertical lines with
+   a small gap between them (the macOS style); it renders ONLY when there is at
+   least one such app — SectionSwitcher omits it entirely otherwise. */
+
+.section-switcher-divider {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 24px;
+    flex: 0 0 auto;
+    margin: 0 4px;
+    /* Non-interactive: it's a visual separator, not a target. */
+    pointer-events: none;
+}
+
+.section-switcher-divider::before,
+.section-switcher-divider::after {
+    content: '';
+    width: 1px;
+    height: 100%;
+    border-radius: 1px;
+    background: var(--border);
+}
+
+/* Running-section pills reuse .section-switcher-opt for the same icon/active/
+   hover/tooltip look as a docked pill. They are NOT draggable (you can't
+   reorder a running app into the pinned section) — the modifier is a hook for
+   future per-running styling (e.g. an indicator dot) and carries no layout of
+   its own. */
+.section-switcher-opt--running {
+    cursor: pointer;
+}
+
+/* ── Right-click "Open in New Window" context menu ───────────────────────────
+   Shared by the SectionSwitcher pills (left-side apps) and the AppDock utility
+   buttons (right-side apps: Connect, Docs). Portaled to document.body and
+   pinned to the cursor, so it isn't clipped by the dock's stacking context.
+   Mirrors the look of CodeSidebar's `.code-ctx-menu`.
+
+   🔴 z-index: must sit ABOVE `.app-external-overlay` (z 100) so the menu always
+   renders on top of an OPEN installed .aip app's window — right-clicking a dock
+   icon while an app is in front must never bury the popup behind the app's
+   iframe (it did at the old z 71). Kept below `.modal-overlay` (z 200) so a
+   live approval/consent modal still outranks this transient popup. This fits
+   the documented z-index contract: section content < app overlay (100) < dock
+   ctx menu (180) < modal overlay (200). */
+.dock-ctx-menu {
+    position: fixed;
+    z-index: 180;
+    min-width: 180px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--elevated, var(--surface));
+    box-shadow: var(--shadow, 0 12px 40px rgba(0, 0, 0, 0.18));
+    animation: popover-in 120ms ease;
+}
+
+.dock-ctx-item {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: 7px 8px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.dock-ctx-item:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+/* Destructive action (e.g. "Remove from Dock") — matches .code-ctx-item.danger. */
+.dock-ctx-item.dock-ctx-item--danger {
+    color: var(--danger);
+}
+
+.dock-ctx-item.dock-ctx-item--danger:hover {
+    background: color-mix(in srgb, var(--danger) 14%, transparent);
+    color: var(--danger);
+}

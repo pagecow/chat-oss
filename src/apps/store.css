@@ -1,0 +1,1109 @@
+/* ============================================================ App Store
+   The Apps app's Store tab (v1) — GitHub's logged-in page meets Reddit:
+   a hero, Trending + New strips, and the full catalog with a category rail.
+   Cards open the app's GitHub page in the DEFAULT browser (never in-app).
+   Light mode is the implicit default (AGENTS.md rule 3) — surfaces are white,
+   borders are GitHub's hairline gray, accents are GitHub blue/green. */
+
+.store {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+}
+
+/* Top drag strip (mirrors .apps-main-drag). */
+.store-drag {
+    flex: 0 0 38px;
+    min-height: 0;
+}
+
+.store-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.store-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+/* ── Main scroll + hero ────────────────────────────────────────────────────── */
+
+.store-main-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.store-main-inner {
+    max-width: 1020px;
+    margin: 0 auto;
+    padding: 6px 26px 40px;
+}
+
+.store-hero {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 6px 0 20px;
+}
+
+.store-hero-text h1 {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    line-height: 1.25;
+}
+
+.store-hero-text p {
+    margin: 8px 0 0;
+    max-width: 620px;
+    font-size: 0.85rem;
+    line-height: 1.55;
+    color: var(--muted);
+}
+
+.store-hero-actions {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+}
+
+.store-hero-note {
+    font-size: 0.68rem;
+    color: var(--muted);
+    max-width: 240px;
+    text-align: right;
+    line-height: 1.4;
+}
+
+/* ── Buttons ───────────────────────────────────────────────────────────────── */
+
+.store-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 8px 14px;
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease;
+}
+.store-btn:hover {
+    background: var(--surface-2);
+}
+.store-btn.primary {
+    background: #1a7f37; /* GitHub green */
+    border-color: #1a7f37;
+    color: #ffffff;
+}
+.store-btn.primary:hover {
+    background: #156b2e;
+    border-color: #156b2e;
+}
+.store-btn.ghost {
+    background: transparent;
+}
+.store-btn.danger {
+    background: #d1242f; /* GitHub red */
+    border-color: #d1242f;
+    color: #ffffff;
+}
+.store-btn.danger:hover {
+    background: #b31f29;
+    border-color: #b31f29;
+}
+.store-btn:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+.store-btn:disabled:hover {
+    opacity: 0.55;
+}
+
+/* ── Publisher notice + owner (delete) section ─────────────────────────────── */
+
+.store-notice {
+    margin: 0 0 12px;
+    border: 1px solid rgba(26, 127, 55, 0.35);
+    border-radius: 10px;
+    background: rgba(26, 127, 55, 0.08);
+    color: var(--text);
+    font-size: 0.78rem;
+    line-height: 1.5;
+    padding: 9px 12px;
+}
+
+.store-owner-note {
+    margin: 8px 0 0;
+    font-size: 0.78rem;
+    line-height: 1.5;
+    color: var(--text-2);
+}
+
+.store-owner-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+/* ── Trending / New strips ─────────────────────────────────────────────────── */
+
+.store-strip {
+    margin: 0 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    overflow: hidden;
+}
+
+.store-strip-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+}
+
+.store-strip-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--text);
+    letter-spacing: -0.01em;
+}
+
+.store-strip-title svg {
+    color: var(--muted);
+}
+
+.store-strip-emoji {
+    font-size: 0.95rem;
+}
+
+.store-strip-count {
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--muted);
+    background: var(--surface-2);
+    border-radius: 999px;
+    padding: 1px 8px;
+}
+
+.store-strip-scroll {
+    display: flex;
+    gap: 10px;
+    padding: 12px 14px 14px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+}
+
+.store-strip-card {
+    flex: 0 0 250px;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    overflow: hidden;
+    transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.store-strip-card:hover {
+    border-color: #d0d7de;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+}
+
+.store-strip-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 12px 10px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+}
+
+.store-strip-glyph,
+.store-card-glyph {
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.05rem;
+}
+
+.store-strip-glyph svg,
+.store-card-glyph svg {
+    display: block;
+    width: 17px;
+    height: 17px;
+}
+
+.store-strip-body {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.store-strip-name {
+    font-size: 0.84rem;
+    font-weight: 650;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.store-strip-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.68rem;
+    color: var(--muted);
+}
+
+.store-strip-repo {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border: none;
+    border-top: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--muted);
+    font-size: 0.72rem;
+    cursor: pointer;
+    transition: color 120ms ease;
+}
+.store-strip-repo:hover {
+    color: var(--accent);
+}
+
+/* ── Catalog + category rail ───────────────────────────────────────────────── */
+
+.store-catalog {
+    margin-top: 14px;
+}
+
+.store-catalog-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 10px;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--text);
+    letter-spacing: -0.01em;
+}
+
+.store-catalog-count {
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--muted);
+    background: var(--surface-2);
+    border-radius: 999px;
+    padding: 1px 8px;
+}
+
+.store-catalog-row {
+    display: flex;
+    gap: 18px;
+    align-items: flex-start;
+}
+
+.store-filters {
+    flex: 0 0 158px;
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.store-filter {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 0.79rem;
+    font-weight: 550;
+    padding: 7px 9px;
+    cursor: pointer;
+    text-align: left;
+}
+.store-filter:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+.store-filter.active {
+    background: var(--surface-2);
+    color: var(--text);
+    font-weight: 650;
+}
+
+.store-filter-emoji {
+    display: inline-flex;
+    font-size: 0.9rem;
+}
+
+.store-filter .store-cat-icon svg {
+    display: block;
+    width: 15px;
+    height: 15px;
+}
+
+.store-filter-count {
+    margin-left: auto;
+    font-size: 0.66rem;
+    font-weight: 600;
+    color: var(--muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0 6px;
+}
+
+.store-grid {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
+    gap: 10px;
+    align-content: start;
+}
+
+.store-catalog-empty {
+    grid-column: 1 / -1;
+    margin: 8px 0;
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+
+/* ── App card (grid) ───────────────────────────────────────────────────────── */
+
+.store-card {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    overflow: hidden;
+    transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.store-card:hover {
+    border-color: #d0d7de;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+}
+
+.store-card-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 12px 10px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+}
+
+.store-card-body {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.store-card-title {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    min-width: 0;
+}
+
+.store-card-name {
+    font-size: 0.84rem;
+    font-weight: 650;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.store-card-cat {
+    flex: none;
+    font-size: 0.62rem;
+    font-weight: 600;
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    border-radius: 999px;
+    padding: 1px 7px;
+    white-space: nowrap;
+}
+
+.store-card-desc {
+    font-size: 0.74rem;
+    line-height: 1.45;
+    color: var(--muted);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.store-card-foot {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 12px;
+    border-top: 1px solid var(--border);
+    background: var(--bg);
+}
+
+.store-card-repo {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.7rem;
+    cursor: pointer;
+    padding: 0;
+}
+.store-card-repo:hover {
+    color: var(--accent);
+}
+
+.store-card-repo-path {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 150px;
+}
+
+.store-card-stats {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.store-stat {
+    font-size: 0.68rem;
+    color: var(--muted);
+}
+
+/* ── Empty state ───────────────────────────────────────────────────────────── */
+
+.store-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 48px 20px 60px;
+    border: 1px dashed var(--border);
+    border-radius: 14px;
+    background: var(--bg);
+    margin-top: 4px;
+}
+
+.store-empty-glyph {
+    font-size: 2.2rem;
+    margin-bottom: 10px;
+    color: var(--muted);
+}
+
+.store-empty-glyph svg {
+    display: block;
+}
+
+.store-empty h2 {
+    margin: 0;
+    font-size: 1.05rem;
+    color: var(--text);
+}
+
+.store-empty p {
+    margin: 8px 0 16px;
+    max-width: 420px;
+    font-size: 0.8rem;
+    line-height: 1.5;
+    color: var(--muted);
+}
+
+/* ── App detail (Reddit-post style) ────────────────────────────────────────── */
+
+.store-detail {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    max-width: 780px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 8px 26px 40px;
+}
+
+.store-back {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.78rem;
+    font-weight: 550;
+    cursor: pointer;
+    padding: 4px 0 14px;
+}
+.store-back:hover {
+    color: var(--accent);
+}
+
+.store-detail-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+}
+
+.store-detail-glyph {
+    flex: none;
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.4rem;
+}
+
+.store-detail-glyph svg {
+    display: block;
+    width: 24px;
+    height: 24px;
+}
+
+.store-detail-titles {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.store-detail-titles h1 {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: var(--text);
+}
+
+.store-detail-titles p {
+    margin: 4px 0 0;
+    font-size: 0.75rem;
+    color: var(--muted);
+}
+
+.store-detail-titles a {
+    color: var(--accent);
+    text-decoration: none;
+}
+.store-detail-titles a:hover {
+    text-decoration: underline;
+}
+
+.store-get-btn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    border: 1px solid #1a7f37;
+    border-radius: 8px;
+    background: #1a7f37;
+    color: #ffffff;
+    font-size: 0.8rem;
+    font-weight: 650;
+    padding: 8px 14px;
+    cursor: pointer;
+}
+.store-get-btn:hover {
+    background: #156b2e;
+}
+.store-get-btn:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+.store-get-btn:disabled:hover {
+    background: #1a7f37;
+}
+/* The Install button sits next to "Get it on GitHub" — a neutral accent so the
+   two actions read as distinct (install vs open the repo). */
+.store-get-btn.install {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-fg);
+}
+.store-get-btn.install:hover {
+    filter: brightness(0.96);
+}
+.store-get-btn.install:disabled:hover {
+    filter: none;
+}
+
+.store-detail-actions {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.store-install-error {
+    margin: 10px 0 0;
+    padding: 8px 12px;
+    border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--danger) 10%, transparent);
+    color: var(--danger);
+    font-size: 0.78rem;
+    line-height: 1.5;
+}
+
+/* Card-foot Install button (catalog cards). */
+.store-card-install {
+    flex: none;
+    border: 1px solid var(--accent);
+    border-radius: 7px;
+    background: transparent;
+    color: var(--accent);
+    font-size: 0.7rem;
+    font-weight: 650;
+    padding: 3px 9px;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+}
+.store-card-install:hover {
+    background: var(--accent);
+    color: var(--accent-fg);
+}
+.store-card-install:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+.store-card-install:disabled:hover {
+    background: transparent;
+    color: var(--accent);
+}
+
+.store-detail-desc {
+    margin: 14px 0 0;
+    font-size: 0.85rem;
+    line-height: 1.6;
+    color: var(--text-2);
+}
+
+/* ── Review + download panels ──────────────────────────────────────────────── */
+
+.store-review {
+    margin-top: 18px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    padding: 14px 16px;
+}
+
+.store-review h2 {
+    margin: 0 0 8px;
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--text);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.store-review h2 svg {
+    flex: none;
+}
+
+/* Review decision status icons (replacing emoji badges). */
+.store-status.approved {
+    color: #1a7f37;
+}
+.store-status.rejected {
+    color: #cf222e;
+}
+.store-status.changes {
+    color: #9a6700;
+}
+
+.store-review-badge-inner {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.store-review-verdict {
+    margin: 0;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    color: var(--text);
+}
+
+.store-review-notes {
+    margin: 10px 0 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.store-review-notes li {
+    font-size: 0.78rem;
+    line-height: 1.5;
+    color: var(--text-2);
+}
+
+.store-review-meta {
+    margin: 10px 0 0;
+    font-size: 0.68rem;
+    color: var(--muted);
+}
+
+.store-download p {
+    margin: 0 0 10px;
+    font-size: 0.78rem;
+    line-height: 1.5;
+    color: var(--muted);
+}
+
+.store-download-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--accent);
+    text-decoration: none;
+    word-break: break-all;
+}
+.store-download-link:hover {
+    text-decoration: underline;
+}
+
+.store-download-hint {
+    margin-top: 10px !important;
+    font-size: 0.72rem !important;
+    color: var(--muted) !important;
+}
+
+/* ── Publish wizard modal ──────────────────────────────────────────────────── */
+
+.store-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.38);
+}
+
+.store-modal {
+    width: min(560px, calc(100vw - 48px));
+    max-height: min(78vh, 700px);
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.22);
+    overflow: hidden;
+}
+
+.store-modal-head {
+    padding: 16px 20px 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+.store-modal-head h2 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text);
+}
+
+.store-modal-head p {
+    margin: 5px 0 0;
+    font-size: 0.74rem;
+    line-height: 1.5;
+    color: var(--muted);
+}
+
+.store-modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+}
+
+/* ── Publish form fields ───────────────────────────────────────────────────── */
+
+.store-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.store-field > span {
+    font-size: 0.74rem;
+    font-weight: 650;
+    color: var(--text-2);
+}
+
+.store-field input[type='text'],
+.store-field textarea,
+.store-field select {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 0.82rem;
+    font-family: inherit;
+    padding: 8px 10px;
+    outline: none;
+    resize: vertical;
+}
+.store-field input[type='text']:focus,
+.store-field textarea:focus,
+.store-field select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+.store-field-hint {
+    font-size: 0.7rem;
+    line-height: 1.45;
+    color: var(--muted);
+}
+.store-field-hint code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.66rem;
+    background: var(--surface-2);
+    border-radius: 4px;
+    padding: 0 4px;
+}
+
+/* The open-source (MIT) disclosure block in the publish wizard — a hard term of
+   publishing, so it reads as a boxed agreement rather than another field hint. */
+.store-license-box {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 12px;
+    border: 1px solid var(--border-strong, var(--border));
+    border-radius: 10px;
+    background: var(--surface-2, rgba(0, 0, 0, 0.03));
+    font-size: 0.72rem;
+    line-height: 1.5;
+    color: var(--text-2);
+}
+
+.store-license-box strong {
+    font-size: 0.74rem;
+    color: var(--text);
+}
+
+.store-license-box p {
+    margin: 0;
+}
+
+.store-license-agree {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    cursor: pointer;
+    color: var(--text);
+    font-weight: 600;
+}
+
+.store-license-agree input {
+    margin-top: 2px;
+}
+
+.store-form-error {
+    margin: 2px 0;
+    padding: 9px 11px;
+    border: 1px solid #f0b9b9;
+    border-radius: 8px;
+    background: #fff0f0;
+    color: #b3261e;
+    font-size: 0.76rem;
+    line-height: 1.45;
+}
+
+.store-publish-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+/* ── Live review panel ─────────────────────────────────────────────────────── */
+
+.store-review-live {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    min-height: 180px;
+}
+
+.store-review-live-head {
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+}
+
+.store-review-badge {
+    font-size: 0.72rem;
+    font-weight: 650;
+    color: var(--text-2);
+}
+
+.store-review-output {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: 260px;
+    overflow-y: auto;
+    padding: 12px 14px;
+}
+
+.store-review-text {
+    margin: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.74rem;
+    line-height: 1.6;
+    color: var(--text-2);
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.store-review-done .store-review-verdict {
+    margin-bottom: 8px;
+}
+
+.store-review-approved-note {
+    margin: 10px 0 0;
+    font-size: 0.74rem;
+    color: #1a7f37;
+    font-weight: 550;
+}
+
+/* ── Category icon color (Lucide strokes inherit currentColor) ────────────────
+   Each category gets a distinct, light-mode-friendly accent so the line icons
+   read at a glance without emoji. The glyph boxes stay neutral (var(--bg)).
+   Order mirrors STORE_CATEGORIES (Developer Tools leads); adjacent categories
+   use different hue families. */
+
+.store-cat-icon {
+    line-height: 1;
+    display: inline-flex;
+}
+.store-cat-icon svg {
+    display: block;
+}
+.store-cat-icon.is-developer-tools {
+    color: #0969da;
+}
+.store-cat-icon.is-design {
+    color: #db2777;
+}
+.store-cat-icon.is-product-management {
+    color: #8250df;
+}
+.store-cat-icon.is-operations {
+    color: #57606a;
+}
+.store-cat-icon.is-marketing {
+    color: #c2410c;
+}
+.store-cat-icon.is-sales {
+    color: #1f883d;
+}
+.store-cat-icon.is-customer-relations {
+    color: #0a7b83;
+}
+.store-cat-icon.is-data-analytics {
+    color: #4263eb;
+}
+.store-cat-icon.is-finance {
+    color: #9a6700;
+}
+.store-cat-icon.is-human-resources {
+    color: #bf3989;
+}
+.store-cat-icon.is-legal-compliance {
+    color: #6e3b11;
+}
+.store-cat-icon.is-security-it {
+    color: #6f42c1;
+}
+.store-cat-icon.is-productivity {
+    color: #cf222e;
+}
+.store-cat-icon.is-writing-notes {
+    color: #0550ae;
+}
+.store-cat-icon.is-reference-knowledge {
+    color: #0598c6;
+}
+.store-cat-icon.is-education {
+    color: #2da44e;
+}
+.store-cat-icon.is-business {
+    color: #218bff;
+}
+.store-cat-icon.is-health-fitness {
+    color: #be185d;
+}
+.store-cat-icon.is-messaging {
+    color: #0e7490;
+}
+.store-cat-icon.is-religion {
+    color: #a16207;
+}

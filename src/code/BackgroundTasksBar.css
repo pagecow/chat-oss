@@ -1,0 +1,412 @@
+/* BackgroundTasksBar — the top-right "Background work" container.
+
+   Sits in the same corner as the proposed-task chips (z-index 25) and the
+   OrchestratorBar (z-index 26). Its `top` is ALWAYS supplied inline by
+   CodeSection (cornerStackTops), never derived here, so the three cards can
+   never overlap. z-index 27 keeps it strictly above the orchestrator card: the
+   offsets already separate them geometrically, but a stale measurement for one
+   frame must not let the orchestrator cover the background rows — an equal
+   z-index would decide that by DOM order, which is exactly the trap that made
+   Code's full-screen exit button unclickable.
+
+   Theming: only real app tokens (defined for light and [data-theme="dark"]).
+   Light mode is the default; the dark block only re-points the glass. Never
+   #fff on var(--accent) — no accent fills at all in here. */
+
+.bgtasks-bar {
+    position: absolute;
+    right: 10px;
+    z-index: 27;
+    display: flex;
+    flex-direction: column;
+    width: 330px;
+    max-width: min(84vw, 360px);
+    min-height: 0;
+    font-family: var(--sans);
+    /* Click-through container; only the card captures clicks, so the transcript
+       stays selectable everywhere the card isn't. */
+    pointer-events: none;
+
+    /* Theme-aware glass: the card floats over live chat text, so it needs real
+       opacity plus a blur to stay readable. --bgtasks-solid is the opaque
+       fallback when backdrop-filter is unavailable. */
+    --bgtasks-glass: rgba(255, 255, 255, 0.82);
+    --bgtasks-solid: #ffffff;
+}
+
+:root[data-theme='dark'] .bgtasks-bar {
+    --bgtasks-glass: rgba(24, 24, 24, 0.82);
+    --bgtasks-solid: #181818;
+}
+
+/* Full screen hides the whole corner cluster (the shell rule in code.css does
+   the same for .code-task-chips); repeated here so this file stays
+   self-contained. */
+.code-shell--fullscreen .bgtasks-bar {
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* With the right drawer open the corner cluster shifts left, matching
+   .code-shell--right-open .orchestrator-bar. */
+.code-shell--right-open .bgtasks-bar {
+    right: 12px;
+}
+
+.bgtasks-card {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    gap: 6px;
+    padding: 8px 9px 9px;
+    border-radius: 14px;
+    border: 1px solid var(--border-strong);
+    background: var(--bgtasks-glass);
+    -webkit-backdrop-filter: blur(22px) saturate(150%);
+    backdrop-filter: blur(22px) saturate(150%);
+    box-shadow: var(--shadow);
+    pointer-events: auto;
+    /* Never bleed past the bar's own cap — the list scrolls instead. */
+    overflow: hidden;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .bgtasks-card {
+        background: var(--bgtasks-solid);
+    }
+}
+
+/* ── Header ───────────────────────────────────────────────────────────────── */
+
+.bgtasks-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex: 0 0 auto;
+}
+
+.bgtasks-head-glyph {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    color: var(--muted);
+}
+
+.bgtasks-head-glyph.is-running {
+    color: var(--blue);
+}
+
+.bgtasks-head-title {
+    font-size: 11.5px;
+    font-weight: 650;
+    letter-spacing: 0.01em;
+    color: var(--text);
+}
+
+.bgtasks-head-count {
+    margin-left: auto;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.bgtasks-collapse {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--faint);
+    cursor: pointer;
+}
+
+.bgtasks-collapse:hover {
+    background: var(--border);
+    color: var(--text-2);
+}
+
+/* ── Rows ─────────────────────────────────────────────────────────────────── */
+
+/* The scroll box. It is sized by FLEX, never a fixed max-height: it takes every
+   pixel the card's header leaves inside the bar's cap and scrolls only past that —
+   so three running tasks show no scrollbar at all, and forty scroll. Rows keep
+   their natural height (`.bgtasks-row { flex: 0 0 auto }`); this rule's job is only
+   to be the thing that scrolls. */
+.bgtasks-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    /* Reserve the scrollbar gutter so the moment a row arrives and the list turns
+       scrollable, the rows don't lose 8px of width and re-truncate every label.
+       (scrollbar-gutter needs Safari 18.2+; older WKWebView ignores it and the
+       rows simply narrow — cosmetic, and the labels already ellipsize.) */
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--muted) 55%, transparent) transparent;
+}
+
+.bgtasks-list::-webkit-scrollbar {
+    width: 8px;
+}
+
+.bgtasks-list::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.bgtasks-list::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--muted) 45%, transparent);
+    border-radius: 999px;
+    /* Inset so the thumb reads as a hairline rather than a chunky bar. */
+    border: 2px solid transparent;
+    background-clip: content-box;
+}
+
+.bgtasks-list::-webkit-scrollbar-thumb:hover {
+    background: var(--muted);
+    background-clip: content-box;
+}
+
+/* 🔴 NEVER SHRINK. A row is a flex item of the scrolling column above, and flex
+   items default to `flex-shrink: 1`. Combined with `overflow: hidden` here (which
+   makes the item's automatic minimum size resolve to 0) the browser squeezed every
+   row instead of overflowing the list: with 40 finished tasks each row was 11px
+   tall instead of 27px, `scrollHeight` equalled `clientHeight` so NO scrollbar
+   appeared, and every label/status pill was clipped. Measured with the shipped CSS
+   in a 642px-capped container with 40 rows (numbers recorded in
+   rightSideContainers.test.ts).
+   `flex: 0 0 auto` pins the row at its natural height, so the LIST scrolls past the
+   cap — the same invariant `.orch-sub-wrap` keeps in OrchestratorBar.css. */
+.bgtasks-row {
+    flex: 0 0 auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--elevated);
+    overflow: hidden;
+}
+
+.bgtasks-row-main {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 6px 8px;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.bgtasks-row-main:hover {
+    background: var(--border);
+}
+
+.bgtasks-row-chevron,
+.bgtasks-row-glyph {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 13px;
+    height: 13px;
+}
+
+.bgtasks-row-chevron {
+    color: var(--faint);
+}
+
+.bgtasks-row[data-tone='running'] .bgtasks-row-glyph {
+    color: var(--blue);
+}
+
+.bgtasks-row[data-tone='ok'] .bgtasks-row-glyph {
+    color: var(--green);
+}
+
+.bgtasks-row[data-tone='error'] .bgtasks-row-glyph {
+    color: var(--danger);
+}
+
+.bgtasks-row-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.35;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.bgtasks-row-elapsed {
+    flex: 0 0 auto;
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-2);
+}
+
+.bgtasks-row-status {
+    flex: 0 0 auto;
+    padding: 1px 5px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+.bgtasks-row[data-tone='running'] .bgtasks-row-status {
+    color: var(--blue);
+    border-color: color-mix(in srgb, var(--blue) 35%, transparent);
+}
+
+.bgtasks-row[data-tone='ok'] .bgtasks-row-status {
+    color: var(--green);
+    border-color: color-mix(in srgb, var(--green) 35%, transparent);
+}
+
+.bgtasks-row[data-tone='error'] .bgtasks-row-status {
+    color: var(--danger);
+    border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+}
+
+/* ── Expanded detail ("check on it") ─────────────────────────────────────── */
+
+.bgtasks-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 7px 8px 8px;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+}
+
+.bgtasks-detail-cmd {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    line-height: 1.45;
+    color: var(--text);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.bgtasks-detail-meta {
+    font-size: 10.5px;
+    line-height: 1.45;
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+}
+
+.bgtasks-detail-key {
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    font-size: 9px;
+    color: var(--faint);
+}
+
+.bgtasks-detail-note {
+    margin: 0;
+    font-size: 10.5px;
+    line-height: 1.5;
+    color: var(--muted);
+}
+
+/* The stall warning: a running task that has produced no output for 10m.
+   Warn-colored so it reads as "something is wrong", not as a footnote. */
+.bgtasks-detail-note--warn {
+    color: var(--warn, #d97706);
+    font-weight: 600;
+}
+
+.bgtasks-detail-output {
+    margin: 0;
+    max-height: 150px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 6px 7px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg, var(--surface));
+    font-family: var(--mono);
+    font-size: 10px;
+    line-height: 1.5;
+    color: var(--text-2);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.bgtasks-detail-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.bgtasks-action {
+    padding: 3px 9px;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    background: var(--elevated);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 10.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.bgtasks-action:hover:not(:disabled) {
+    background: var(--border);
+}
+
+.bgtasks-action:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+/* Destructive, so it reads in the danger token in BOTH themes rather than as a
+   filled button (a filled --accent button with white text is the exact pattern
+   that has broken readability here before). */
+.bgtasks-action--stop {
+    color: var(--danger);
+    border-color: color-mix(in srgb, var(--danger) 40%, var(--border-strong));
+}
+
+.bgtasks-action--stop:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+/* ── Spinner ─────────────────────────────────────────────────────────────── */
+
+.bgtasks-spinner {
+    animation: bgtasks-spin 900ms linear infinite;
+}
+
+@keyframes bgtasks-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bgtasks-spinner {
+        animation: none;
+    }
+}

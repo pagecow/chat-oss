@@ -1,0 +1,483 @@
+/* 🚀 Launch mode's terminals panel.
+   Every colour goes through a theme token (App.css defines each one in BOTH the
+   light and dark blocks), so this reads correctly in either theme — never a
+   hard-coded #fff on an accent surface. */
+
+.launch-panel {
+    grid-column: 3;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    border-left: 1px solid var(--border);
+}
+
+/* ── Header: title, live tallies, layout switcher ─────────────────────────── */
+
+.launch-panel-head {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    /* The header doubles as the window-drag strip on this side of the shell, so
+       it matches the other panes' titlebar height. */
+    height: 38px;
+    /* 🔴 The right padding clears the shell's FLOATING top-right cluster
+       (.code-window-controls-right — "+ New task"), which is absolutely
+       positioned over this panel at right:10px and is ~90px wide. Without it the
+       layout switcher renders directly underneath that button and both are
+       unclickable. Same problem, and the same fix, as .code-chat-titlebar's
+       padding-right in Code mode. Keep the reserve comfortably above the
+       button's real width so a longer label can't re-break the overlap. */
+    padding: 0 118px 0 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+}
+
+.launch-panel-title {
+    font-size: 12.5px;
+    font-weight: 640;
+    color: var(--text);
+}
+
+.launch-panel-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: var(--surface-3);
+    color: var(--text-2);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+/* The at-a-glance tallies. Same colour grammar as the status dots below, so a
+   user learns one mapping: blue = leave it, green = ready for you, amber = it
+   needs you, red = it is stuck. */
+.launch-panel-tally {
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.launch-panel-tally--busy { color: var(--blue); }
+.launch-panel-tally--done { color: var(--green); }
+.launch-panel-tally--input { color: var(--amber); }
+.launch-panel-tally--bad { color: var(--danger); }
+.launch-panel-tally--gone { color: var(--muted); }
+
+.launch-view-switcher {
+    margin-left: auto;
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 8px;
+    background: var(--surface-2);
+}
+
+.launch-view-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 22px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+}
+.launch-view-btn:hover { background: var(--surface-3); color: var(--text-2); }
+.launch-view-btn.active {
+    background: var(--surface);
+    color: var(--accent);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.launch-view-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ── The grid, in its three layouts ───────────────────────────────────────── */
+
+.launch-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 12px;
+}
+
+/* Squares (default): an auto-filling grid. min 320px so two fit side by side in
+   a normally-sized right column and a terminal is still ~40 columns wide.
+
+   🔴 `min(320px, 100%)`, not a bare `320px`. The terminal section's floor is now
+   320px (LAUNCH_MIN_TERM_W in code/launchLayout.ts, matched by
+   --code-launch-terminals-min), and this grid sits inside 12px of padding — so
+   at the floor the content box is 296px while a bare `minmax(320px, …)` track
+   still demands 320px. This element has `overflow-x: hidden`, so the excess is
+   not scrollable: the card's right 24px was simply CLIPPED, taking part of the
+   terminal with it. Wrapping the min in `min(…, 100%)` lets the track shrink to
+   the container when the container is the smaller of the two, which is the
+   standard idiom for exactly this. Measured: identical output at 344px and up,
+   so this only changes the narrow end. Pinned by launchLayout.test.ts. */
+.launch-grid--squares {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+    grid-auto-rows: minmax(220px, auto);
+    gap: 12px;
+    align-content: start;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+/* Columns: full-height, scrolling sideways. 🔴 NO scroll-snap here: the wheel
+   handler in LaunchPanel.tsx scrolls the strip programmatically, and Chromium
+   re-snaps every programmatic scrollLeft back to the nearest snap point —
+   measured in real Chromium, a 512px wheel scroll landed back at 12px (the grid
+   padding) with `scroll-snap-type: x proximity` present and scrolled freely
+   without it. The strip must move freely; cards are drag-sized anyway. */
+.launch-grid--columns {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    gap: 12px;
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+.launch-grid--columns .launch-term {
+    flex: 0 0 var(--term-w, 420px);
+    min-width: 240px;
+    height: auto;
+}
+
+/* Rows: full-width, scrolling down. */
+.launch-grid--rows {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+.launch-grid--rows .launch-term {
+    width: 100%;
+    flex: 0 0 var(--term-h, 300px);
+    min-height: 140px;
+}
+
+/* ── Empty state ──────────────────────────────────────────────────────────── */
+
+.launch-empty {
+    grid-column: 1 / -1;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 32px 24px;
+    text-align: center;
+    color: var(--muted);
+}
+.launch-empty-glyph { color: var(--faint); margin-bottom: 4px; }
+.launch-empty p { margin: 2px 0; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.launch-empty-sub {
+    max-width: 46ch;
+    font-size: 12px;
+    font-weight: 400 !important;
+    color: var(--muted) !important;
+    line-height: 1.5;
+}
+.launch-empty-hint {
+    margin-top: 10px !important;
+    font-size: 11.5px;
+    color: var(--faint) !important;
+}
+.launch-empty-hint code {
+    font-size: 11px;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: var(--surface-2);
+    color: var(--text-2);
+}
+
+/* ── One terminal card ────────────────────────────────────────────────────── */
+
+.launch-term {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    overflow: hidden;
+}
+
+/* A hairline in the status colour along the top edge, so the state of every
+   agent is legible from across the room without reading a word. */
+.launch-term::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--launch-tone, transparent);
+    z-index: 2;
+}
+.launch-term--busy { --launch-tone: var(--blue); }
+.launch-term--done { --launch-tone: var(--green); }
+.launch-term--input { --launch-tone: var(--amber); }
+.launch-term--bad { --launch-tone: var(--danger); }
+.launch-term--gone { --launch-tone: var(--faint); }
+
+/* Full-screen overlay. Fixed rather than a grid change so it covers the chat and
+   the sidebar too — the point of expanding is to read one terminal properly. */
+.launch-term.expanded {
+    position: fixed;
+    inset: 56px 28px 28px 28px;
+    z-index: 40;
+    width: auto;
+    height: auto;
+    flex-basis: auto;
+    max-width: none;
+    box-shadow: var(--shadow);
+}
+
+.launch-term-head {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 30px;
+    padding: 0 6px 0 10px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+    font-size: 11.5px;
+}
+
+.launch-term-dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--faint);
+}
+.launch-term-dot--busy {
+    background: var(--blue);
+    /* Only the BUSY dot pulses. A pulsing "done" would keep asking for attention
+       after the agent has stopped needing any. */
+    animation: launch-dot-pulse 1.6s ease-in-out infinite;
+}
+.launch-term-dot--done { background: var(--green); }
+.launch-term-dot--input { background: var(--amber); }
+.launch-term-dot--bad { background: var(--danger); }
+.launch-term-dot--gone { background: var(--faint); }
+
+@keyframes launch-dot-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .launch-term-dot--busy { animation: none; }
+}
+
+.launch-term-name {
+    flex: 0 1 auto;
+    min-width: 0;
+    font-weight: 640;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.launch-term-meta {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.launch-term-actions {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.launch-term-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+}
+.launch-term-btn:hover:not(:disabled) { background: var(--surface-3); color: var(--text); }
+.launch-term-btn:disabled { opacity: 0.4; cursor: default; }
+/* NB: there is deliberately NO close/destructive button on this header — see the
+   comment on the fullscreen toggle in LaunchPanel.tsx for why the ✕ was removed.
+   Don't re-add a `--close` variant here without reading it. */
+
+/* The A− / A+ text-size buttons share .launch-term-btn — same 22px hit area,
+   same muted → text hover, same disabled dimming at the clamp bounds. Nothing
+   extra is needed; this note exists so the two text-size buttons left of the
+   fullscreen toggle are not mistaken for unstyled leftovers. */
+
+/* ── The task line ────────────────────────────────────────────────────────── */
+/* One ellipsized line of the brief under the header — the name alone rarely
+   says what an agent is doing. Full text on hover (title). */
+.launch-term-task {
+    flex: 0 0 auto;
+    padding: 3px 10px 4px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 11px;
+    line-height: 1.35;
+    color: var(--text-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ── The footer: the app's own annotation ─────────────────────────────────── */
+/* Why it was closed, that it merged, a merge conflict, a spawn that never
+   delivered its task, the exit code. Neutral by default — the tone hairline on
+   the top edge already says how the agent is doing; the footer says WHAT
+   happened. Red only for a stuck agent, green only once merged. */
+.launch-term-foot {
+    flex: 0 0 auto;
+    padding: 5px 10px;
+    border-top: 1px solid var(--border);
+    background: var(--surface-2);
+    font-size: 11px;
+    line-height: 1.35;
+    color: var(--text-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.launch-term-foot--merged { color: var(--green); }
+.launch-term-foot--bad { color: var(--danger); }
+
+/* A dead agent keeps its last frame on the card as its report (the runtime does
+   not dispose the xterm when the process ends — see teardown/disposeDom). Dimmed
+   a little so it reads as a record rather than a live terminal. */
+.launch-term--gone .launch-term-mount { opacity: 0.72; }
+
+/* ── The blocked-on-a-question banner ─────────────────────────────────────── */
+
+.launch-term-ask {
+    flex: 0 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border);
+    background: color-mix(in srgb, var(--amber) 12%, transparent);
+    font-size: 11.5px;
+    color: var(--text);
+}
+
+.launch-term-ask-text {
+    flex: 1 1 160px;
+    min-width: 0;
+    line-height: 1.4;
+}
+
+.launch-term-ask-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.launch-term-ask-btn {
+    padding: 3px 9px;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.launch-term-ask-btn:hover { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+
+/* ── The xterm host ───────────────────────────────────────────────────────── */
+
+.launch-term-mount {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 6px 8px;
+    /* 🔴 Match the xterm's OWN background exactly (TERMINAL_LIGHT_THEME #ffffff /
+       TERMINAL_DARK_THEME #0d0d0d in useCodeSession) or a pale seam frames every
+       terminal in dark mode. Same token + fallback the Code drawer's terminal
+       host uses, so the two surfaces can't drift apart. */
+    background: var(--code-term-bg, #ffffff);
+    overflow: hidden;
+}
+.launch-term-mount .xterm { height: 100%; }
+.launch-term-mount .xterm .xterm-viewport { background: transparent !important; }
+.launch-term-mount .xterm .xterm-screen { background: transparent !important; }
+
+/* ── Resize handles ───────────────────────────────────────────────────────── */
+
+.launch-term-resize {
+    position: absolute;
+    z-index: 5;
+    display: none;
+    touch-action: none;
+}
+.launch-term-resize--x {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 7px;
+    cursor: col-resize;
+}
+.launch-term-resize--y {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 7px;
+    cursor: row-resize;
+}
+.launch-term-resize::before {
+    content: '';
+    position: absolute;
+    background: var(--muted);
+    opacity: 0.45;
+    transition: opacity 120ms ease, background 120ms ease;
+}
+.launch-term-resize--x::before { top: 0; bottom: 0; left: 3px; width: 1px; }
+.launch-term-resize--y::before { left: 0; right: 0; top: 3px; height: 1px; }
+.launch-term-resize:hover::before { opacity: 1; background: var(--accent); }
+
+/* Only the handle the CURRENT view actually uses is shown — squares view sizes
+   its cards from the grid, so neither applies there. */
+.launch-grid--columns .launch-term-resize--x { display: block; }
+.launch-grid--rows .launch-term-resize--y { display: block; }
+/* The full-screen overlay is not resizable. */
+.launch-term.expanded .launch-term-resize { display: none !important; }
+
+/* While dragging, the xterm must not swallow the pointer — otherwise the drag
+   dies the instant the cursor crosses into a terminal. */
+body.launch-resizing { cursor: col-resize; user-select: none; }
+body.launch-resizing .launch-term-mount { pointer-events: none; }
+
+/* Dark mode: match TERMINAL_DARK_THEME's #0d0d0d, exactly as the Code drawer and
+   the Create terminal do. Without this the host paints light behind a dark xterm
+   and every card shows a bright frame. */
+:root[data-theme='dark'] .launch-term-mount {
+    --code-term-bg: #0d0d0d;
+}

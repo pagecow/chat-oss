@@ -1,0 +1,5553 @@
+/* Light theme is the default. Dark is opt-in via [data-theme="dark"]. */
+:root {
+    --bg: #ffffff;
+    --bg-sidebar: #ffffff;
+    --surface: #ffffff;
+    --surface-2: #ececec;
+    --surface-3: #e0e0e0;
+    --elevated: #ffffff;
+    --border: rgba(0, 0, 0, 0.1);
+    --border-strong: rgba(0, 0, 0, 0.16);
+    --text: #1a1a1a;
+    --text-2: #4d4d4d;
+    --muted: #767676;
+    --faint: #9b9b9b;
+    --green: #15a05a;
+    --amber: #b7791f;
+    --danger: #d33a2c;
+    --blue: #2f6fed;
+    --purple: #7638d6;
+    --fire: #db4d2c;
+    --accent: #1a1a1a;
+    --accent-fg: #ffffff;
+    --link: #0969da;
+    --code-bg: #f3f3f4;
+    --focus-ring: rgba(0, 0, 0, 0.06);
+    --focus-border: rgba(0, 0, 0, 0.28);
+    --shadow: 0 16px 44px rgba(0, 0, 0, 0.16);
+    --composer-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    --scrollbar: rgba(0, 0, 0, 0.18);
+    --scrollbar-hover: rgba(0, 0, 0, 0.32);
+    --green-glow: rgba(21, 160, 90, 0.35);
+    --token-track: rgba(0, 0, 0, 0.12);
+
+    --radius: 10px;
+    --mono: "SF Mono", "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, system-ui, sans-serif;
+    color-scheme: light;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+}
+
+:root[data-theme="dark"] {
+    --bg: #0d0d0d;
+    --bg-sidebar: #0d0d0d;
+    --surface: #1a1a1a;
+    --surface-2: #232323;
+    --surface-3: #2c2c2c;
+    --elevated: #1f1f1f;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.14);
+    --text: #ededed;
+    --text-2: #a9a9a9;
+    --muted: #757575;
+    --faint: #565656;
+    --green: #3ac06a;
+    --amber: #e0a64b;
+    --danger: #f0625a;
+    --blue: #5b8df5;
+    --purple: #a98ff0;
+    --fire: #f06a4d;
+    --accent: #ededed;
+    --accent-fg: #111111;
+    --link: #79b8ff;
+    --code-bg: #161616;
+    --focus-ring: rgba(255, 255, 255, 0.04);
+    --focus-border: rgba(255, 255, 255, 0.24);
+    --shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+    --composer-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    --scrollbar: rgba(255, 255, 255, 0.12);
+    --scrollbar-hover: rgba(255, 255, 255, 0.2);
+    --green-glow: rgba(58, 192, 106, 0.5);
+    --token-track: rgba(255, 255, 255, 0.14);
+    color-scheme: dark;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+}
+
+body {
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+}
+
+button,
+textarea,
+select,
+input {
+    font: inherit;
+    color: inherit;
+}
+
+button {
+    cursor: pointer;
+}
+
+button:disabled {
+    cursor: not-allowed;
+}
+
+code,
+pre,
+.mono {
+    font-family: var(--mono);
+}
+
+/* ----------------------------------------------------------------- shell */
+
+/* Outermost shell: a vertical stack of the section content (.app-shell) and the
+   bottom dock (.app-dock). The dock is the last flex row, so opening it shrinks
+   the content above instead of overlaying it. */
+.app-root {
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+}
+
+.app-shell {
+    position: relative;
+    /* Fill the .app-shell-viewport (the flex child of .app-root). */
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
+    display: grid;
+    /* 300px keeps the section switcher (Chat | Kanban | Code) from crowding its
+       labels; matches the Kanban/Code sidebars so the width doesn't jump on switch. */
+    grid-template-columns: 300px minmax(0, 1fr);
+    background: var(--bg);
+    transition: grid-template-columns 180ms ease;
+}
+
+/* An open .aip app covers the whole shell (sections stay mounted beneath;
+   modal overlays at z 200 still render above it). */
+.app-external-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 100;
+    background: var(--bg);
+    display: flex;
+}
+
+/* A backgrounded (but still mounted + running) external app. Hidden from view;
+   its embedded native web views are parked offscreen by the runtime. */
+.app-external-overlay--hidden {
+    display: none;
+}
+
+/* Code section host: wraps CodeSection so the onboarding overlay can cover it.
+   Fills the app-shell's single grid cell (the .code-shell inside keeps its own
+   height:100% against this host). */
+.code-section-host {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+}
+
+/* The Ollama setup screen (OllamaSetup) shown over the Code app on a fresh
+   install (same gate as ChatPanel's, keyed to the Code chat being empty).
+   Sits above the section content but below an open .aip app (z 100). */
+.code-setup-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    background: var(--bg);
+    overflow-y: auto;
+}
+
+/* Window-drag strip across the top of the onboarding overlay. The overlay
+   covers the Code section's titlebar drag regions (.code-chat-titlebar /
+   .code-tabstrip-drag), so the fresh-install screen would otherwise have no
+   window-drag handle. Transparent, 38px tall — matching the titlebar it
+   replaces. Sticky + negative margin so it overlays the top edge without
+   pushing the centered setup card down or adding a scrollbar; the card's
+   interactive buttons all sit below it. */
+.code-setup-drag {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    height: 38px;
+    margin-bottom: -38px;
+}
+
+.app-shell.sidebar-collapsed {
+    grid-template-columns: 0 minmax(0, 1fr);
+}
+
+/* Chat: the left sidebar floats over the workspace like notes on the page, so the
+   chat column spans the full width and its centered content (messages + composer,
+   each width:min(100%,760px);margin:0 auto) sits in the true center of the screen
+   whether the sidebar is open or collapsed. Overrides the two-column grid above for
+   both the open and collapsed states (higher/equal specificity, declared later). */
+.app-shell.app-shell--chat {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+/* Deliberately NO shadow and NO border — the sidebar must look exactly like the
+   old in-flow sidebar (flat, same background), just floating so the chat column
+   underneath can span the full width. */
+.app-shell--chat .conversation-sidebar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 300px;
+    z-index: 15;
+}
+
+/* Narrow window: the centered 760px chat column starts overlapping the floating
+   300px sidebar below 1360px viewport width (24px scroll padding + a centered
+   min(100% − 48px, 760px) column → left edge < 300 exactly when vw < 1360).
+   Only then does the sidebar pick up elevation — a right-edge shadow + rounded
+   right corners — so the chat visibly tucks under a floating card instead of
+   colliding with a flat panel. At full width it stays completely flat. */
+@media (max-width: 1360px) {
+    .app-shell--chat .conversation-sidebar {
+        border-radius: 0 14px 14px 0;
+        box-shadow: 14px 0 36px -10px rgba(0, 0, 0, 0.2);
+    }
+}
+
+/* Floating top-left cluster: sidebar toggle (+ new chat when collapsed), sitting
+   just right of the macOS traffic lights — like Codex. */
+.window-controls {
+    position: absolute;
+    /* Centre the 30px icons at ~20px from the top to line up with the macOS
+       traffic lights (decorum parks them there). Keep in sync with the
+       .chat-workspace top row height. */
+    top: 5px;
+    left: 10px;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+/* Clear the inset traffic lights; the top offset (from the base rule) matches
+   the toolbar line so the icons sit on the same row as the lights. macOS ONLY
+   — Windows/Linux have no traffic lights, so they keep the base position
+   (.platform-<os> is set alongside .tauri in main.tsx). */
+.tauri.platform-macos .window-controls {
+    left: 90px;
+}
+
+.win-btn {
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-2);
+    transition: background 130ms ease, color 130ms ease;
+}
+
+.win-btn:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+/* Toggle that's currently "on" (e.g. the Kanban chat-pane toggle when the pane is
+   visible) — reads as pressed without shouting. */
+.win-btn--active {
+    color: var(--text);
+}
+
+/* --------------------------------------------------------------- sidebar */
+
+.conversation-sidebar {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 50px 10px 12px;
+    overflow: hidden;
+    background: var(--bg-sidebar);
+    transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.sidebar-collapsed .conversation-sidebar {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateX(-8px);
+}
+
+.sidebar-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.sidebar-menu-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 34px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    font-size: 13px;
+    font-weight: 500;
+    transition: background 130ms ease, color 130ms ease;
+}
+
+.sidebar-menu-row:hover {
+    background: var(--surface-2);
+}
+
+.sidebar-menu-icon {
+    width: 18px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    color: var(--text-2);
+}
+
+.icon-button {
+    width: 34px;
+    height: 34px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--text-2);
+    transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.icon-button:hover {
+    background: var(--surface-2);
+    color: var(--text);
+    border-color: var(--border-strong);
+}
+
+.conversation-search {
+    height: 34px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--muted);
+}
+
+.conversation-search:focus-within {
+    border-color: var(--border-strong);
+}
+
+.conversation-search input {
+    min-width: 0;
+    flex: 1;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+    font-size: 13px;
+}
+
+.search-close {
+    flex: 0 0 auto;
+    width: 20px;
+    height: 20px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 16px;
+    line-height: 1;
+}
+
+.search-close:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.conversation-search input::placeholder {
+    color: var(--muted);
+}
+
+.conversation-search input[type="search"]::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+}
+
+.search-mark {
+    position: relative;
+    width: 12px;
+    height: 12px;
+    flex: 0 0 auto;
+    border: 1.5px solid currentColor;
+    border-radius: 999px;
+}
+
+.search-mark::after {
+    position: absolute;
+    right: -3.5px;
+    bottom: -2.5px;
+    content: "";
+    width: 5px;
+    height: 1.5px;
+    border-radius: 999px;
+    background: currentColor;
+    transform: rotate(45deg);
+}
+
+.list-section {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.list-section + .list-section {
+    margin-top: 12px;
+}
+
+.list-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 22px;
+    margin-bottom: 2px;
+    padding: 0 8px;
+}
+
+.conversation-list-title {
+    color: var(--faint);
+    font-size: 11px;
+    font-weight: 600;
+    font-family: var(--mono);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.new-folder-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 7px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 11px;
+    transition: background 120ms ease, color 120ms ease;
+}
+
+.new-folder-btn:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.conversation-list {
+    min-height: 0;
+    flex: 1;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding-top: 4px;
+}
+
+/* ----------------------------------------------------------------- folders */
+
+.folder {
+    display: flex;
+    flex-direction: column;
+}
+
+.folder-head {
+    position: relative;
+    display: flex;
+    align-items: center;
+    border-radius: var(--radius);
+    color: var(--text-2);
+}
+
+.folder-head:hover {
+    background: var(--surface-2);
+}
+
+.folder-toggle {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 9px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+}
+
+.folder-caret {
+    flex: 0 0 auto;
+    width: 10px;
+    color: var(--faint);
+    font-size: 13px;
+    line-height: 1;
+    transition: transform 140ms ease;
+}
+
+.folder-caret.open {
+    transform: rotate(90deg);
+}
+
+.folder-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    font-weight: 550;
+    color: var(--text);
+}
+
+/* "+" button at the FAR RIGHT of a folder row — starts a new chat in that
+   folder (replaces the old conversation-count badge, sits flush right exactly
+   like the Code sidebar's .code-project-add). Always visible; the hover-revealed
+   rename/delete actions render in-flow to its LEFT (see .folder-actions below),
+   so they never overlap it. */
+.folder-add {
+    flex: 0 0 auto;
+    width: 22px;
+    height: 22px;
+    margin-right: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--faint);
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.folder-add:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.folder-name-input {
+    flex: 1;
+    min-width: 0;
+    margin: 4px 9px;
+    padding: 4px 7px;
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    outline: 0;
+}
+
+/* IN-FLOW (not the old absolute right-edge slot) so the actions sit just left of
+   the flush-right "+" and can never overlap it. Revealed on the row's hover. */
+.folder-actions {
+    flex: 0 0 auto;
+    display: flex;
+    gap: 2px;
+    opacity: 0;
+    transition: opacity 120ms ease;
+}
+
+.folder-head:hover .folder-actions,
+.folder-actions:focus-within {
+    opacity: 1;
+}
+
+.folder-action {
+    width: 22px;
+    height: 22px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 16px;
+    line-height: 1;
+}
+
+.folder-action:hover {
+    background: var(--surface-3);
+    color: var(--text);
+}
+
+.folder-body {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding-left: 12px;
+    margin-left: 9px;
+    border-left: 1px solid var(--border);
+}
+
+.folder-empty {
+    padding: 6px 10px;
+    color: var(--faint);
+    font-size: 11px;
+}
+
+/* drag-and-drop: dim the chat being dragged, highlight the target folder */
+.conversation-row.dragging {
+    opacity: 0.45;
+}
+
+.folder.drag-over {
+    background: color-mix(in srgb, var(--blue) 12%, transparent);
+    outline: 1.5px dashed color-mix(in srgb, var(--blue) 60%, var(--border));
+    outline-offset: -2px;
+    border-radius: var(--radius);
+}
+
+.conversation-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    border-radius: var(--radius);
+    color: var(--text-2);
+    will-change: transform;
+}
+
+.conversation-row:hover {
+    background: var(--surface-2);
+}
+
+.conversation-row.active {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.conversation-open {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 10px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+}
+
+.conversation-pin {
+    flex: 0 0 auto;
+    display: inline-flex;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.conversation-pin:hover {
+    color: var(--text);
+}
+
+.conversation-rename-input {
+    flex: 1;
+    min-width: 0;
+    margin: 3px 8px;
+    padding: 5px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    outline: 0;
+}
+
+.conversation-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.conversation-time {
+    flex: 0 0 auto;
+    color: var(--faint);
+    font-size: 11px;
+    font-family: var(--mono);
+}
+
+.conversation-more {
+    position: absolute;
+    right: 6px;
+    width: 24px;
+    height: 24px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    line-height: 1;
+    opacity: 0;
+    transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.conversation-row:hover .conversation-more,
+.conversation-row.menu-open .conversation-more {
+    opacity: 1;
+}
+
+.conversation-more:hover,
+.conversation-row.menu-open .conversation-more {
+    background: var(--surface-3);
+    color: var(--text);
+}
+
+/* Keep the title from sliding under the options button on hover. */
+.conversation-row:hover .conversation-time,
+.conversation-row.menu-open .conversation-time {
+    opacity: 0;
+}
+
+.empty-conversations {
+    margin: 8px 4px;
+    padding: 12px;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius);
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.show-all-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    margin: 2px 0;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--faint);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+}
+
+.show-all-btn:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+/* -------------------------------------------------- conversation row menu */
+
+.row-menu {
+    position: fixed;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    padding: 5px;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    background: var(--elevated);
+    box-shadow: var(--shadow);
+    animation: popover-in 110ms ease;
+}
+
+.row-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 7px 9px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    font-size: 13px;
+}
+
+.row-menu-item:hover {
+    background: var(--surface-2);
+}
+
+.row-menu-item:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.row-menu-item.danger:hover {
+    color: var(--danger);
+}
+
+.row-menu-icon {
+    width: 16px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    font-size: 15px;
+}
+
+.row-menu-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.row-menu-check {
+    flex: 0 0 auto;
+    display: inline-flex;
+    color: var(--green);
+}
+
+.row-menu-label {
+    padding: 6px 9px 3px;
+    color: var(--faint);
+    font-size: 10px;
+    font-weight: 600;
+    font-family: var(--mono);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.row-menu-sep {
+    height: 1px;
+    margin: 4px 6px;
+    background: var(--border);
+}
+
+.sidebar-footer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+}
+
+.connection-status {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    color: var(--muted);
+    font-size: 11px;
+    font-family: var(--mono);
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.connection-status::before {
+    width: 7px;
+    height: 7px;
+    flex: 0 0 auto;
+    content: "";
+    border-radius: 999px;
+    background: var(--amber);
+}
+
+.connection-status.online {
+    color: var(--text-2);
+}
+
+.connection-status.online::before {
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green-glow);
+}
+
+.connection-status.offline::before {
+    background: var(--danger);
+}
+
+.theme-toggle {
+    width: 30px;
+    height: 30px;
+}
+
+/* ------------------------------------------------------------- workspace */
+
+.chat-workspace {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    display: grid;
+    /* Top row height keeps the title/toolbar vertically centered on the macOS
+       traffic lights. decorum stably parks them ~20px from the top, so a 40px
+       row (content centered at 20px) lines the top-left cluster up with them
+       (Codex-style). Keep in sync with .window-controls `top`. */
+    grid-template-rows: 40px minmax(0, 1fr) auto;
+    background: var(--bg);
+}
+
+.drop-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 40;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: color-mix(in srgb, var(--bg) 70%, transparent);
+    backdrop-filter: blur(2px);
+}
+
+.drop-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 28px 40px;
+    border: 2px dashed var(--border-strong);
+    border-radius: 16px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 550;
+    box-shadow: var(--shadow);
+}
+
+.chat-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 18px;
+}
+
+.topbar-left {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+/* When collapsed, clear the floating toggle + new-chat cluster at top-left. */
+.topbar-left.with-inset {
+    padding-left: 88px;
+}
+
+/* Traffic-light clearance — macOS only (see .window-controls note above). */
+.tauri.platform-macos .topbar-left.with-inset {
+    padding-left: 164px;
+}
+
+/* Sidebar OPEN (not .with-inset): the sidebar floats over the workspace's left
+   300px, so inset the title clear of it — the title still reads to the right of
+   the floating sidebar instead of hiding behind it. */
+.app-shell--chat .topbar-left:not(.with-inset) {
+    padding-left: 300px;
+}
+
+.topbar-right {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.topbar-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 11px;
+    font-family: var(--mono);
+    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.topbar-action:hover {
+    background: var(--surface-2);
+    color: var(--text);
+    border-color: var(--border-strong);
+}
+
+.topbar-action.copied {
+    color: var(--green);
+    border-color: var(--green);
+}
+
+.topbar-title {
+    min-width: 0;
+    max-width: min(52vw, 620px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+/* -------------------------------------------------------------- messages */
+
+.messages-scroll {
+    min-height: 0;
+    overflow: auto;
+    /* No top padding so a sticky prompt pins flush to the top (the column adds
+       the breathing room instead). */
+    padding: 0 24px 12px;
+}
+
+.messages-column {
+    width: min(100%, 760px);
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+    padding: 28px 0 12px;
+}
+
+.turn {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+}
+
+/* Pin the user prompt to the top of the scroll area while its reply is read,
+   then let it scroll away as the next turn arrives (Cursor-style). The opaque
+   bar keeps the reply legible as it scrolls underneath. */
+.turn .msg.user {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    /* Pin the full-width card flush to the top with no opaque/transparent band
+       around it — the white card itself occludes the reply scrolling underneath. */
+    background: transparent;
+}
+
+/* While editing, lift this turn above later ones so the edit composer's model
+   dropdown (which can drop down over the next message) isn't occluded by the
+   next user prompt — every sticky user card otherwise shares z-index: 2. */
+.turn .msg.user.editing {
+    z-index: 10;
+}
+
+/* The row at the top of a windowed transcript (components/TranscriptEarlier.tsx): shown while
+   earlier history is still loading from disk, or as the click target for mounting the next
+   step of it. Normally scrolled past before anyone reads it. */
+.transcript-earlier {
+    align-self: center;
+    flex: none;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12.5px;
+    line-height: 1.4;
+    padding: 6px 14px;
+    cursor: pointer;
+}
+
+.transcript-earlier:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.transcript-earlier.is-loading {
+    cursor: default;
+}
+
+.transcript-earlier.is-loading:hover {
+    background: transparent;
+    color: var(--muted);
+}
+
+/* While a long chat is still being READ from disk, its newest messages are painted from a
+   display-only tail (see CodeChatEngine.activeTailPreview). That is a picture of the end of
+   the chat, not the chat: the engine cannot act on a message it has not loaded yet (approve a
+   plan, retry in another mode, resume a batch…), so a click on one would do nothing. Make the
+   preview inert for the moment it lasts — wheel/touch still scroll the thread beneath. */
+.transcript-preview button,
+.transcript-preview a,
+.transcript-preview [role='button'],
+.transcript-preview textarea,
+.transcript-preview input,
+.transcript-preview select {
+    pointer-events: none;
+}
+
+.welcome {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 6px;
+    padding: 24px;
+}
+
+.welcome-mark {
+    width: 52px;
+    height: 52px;
+    margin-bottom: 14px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--border-strong);
+    border-radius: 14px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 24px;
+    font-family: var(--mono);
+    box-shadow: var(--shadow);
+}
+
+.welcome h1 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 650;
+    color: var(--text);
+}
+
+.welcome p {
+    margin: 0;
+    max-width: 380px;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.55;
+}
+
+.dl-default {
+    width: min(100%, 340px);
+    margin-top: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.dl-default .setup-hint {
+    text-align: center;
+}
+
+.dl-progress {
+    width: 100%;
+}
+
+.dl-progress-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 7px;
+    color: var(--muted);
+    font-size: 12px;
+    font-family: var(--mono);
+}
+
+/* The recommended-model download (RecommendedModelDownload) — a failed pull's
+   message, and the Cancel link under the progress bar. */
+.setup-hint.dl-error {
+    color: var(--danger);
+}
+
+.dl-cancel {
+    display: block;
+    margin: 8px auto 0;
+}
+
+.msg {
+    display: flex;
+    flex-direction: column;
+}
+
+.msg.user {
+    align-items: stretch;
+}
+
+/* User prompt: a full-width white card that's clickable to edit & resend. */
+.msg-bubble {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 14.5px;
+    line-height: 1.55;
+    cursor: pointer;
+    transition: border-color 130ms ease, box-shadow 130ms ease;
+}
+
+.msg-bubble:hover {
+    border-color: var(--border-strong);
+}
+
+.msg-bubble:focus-visible {
+    outline: 0;
+    border-color: var(--focus-border);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+/* Collapse to ~3 lines, fading the overflow instead of a hard cut. */
+.msg-bubble-text {
+    max-height: calc(1.55em * 3);
+    overflow: hidden;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.msg-bubble-text.faded {
+    -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 62%, transparent 100%);
+}
+
+.msg-images {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.msg-image {
+    width: 52px;
+    height: 52px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    object-fit: cover;
+    cursor: zoom-in;
+    transition: filter 120ms ease;
+}
+
+.msg-image:hover {
+    filter: brightness(0.92);
+}
+
+.lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: grid;
+    place-items: center;
+    padding: 32px;
+    background: rgba(0, 0, 0, 0.82);
+    cursor: zoom-out;
+    animation: popover-in 120ms ease;
+}
+
+.lightbox-img {
+    max-width: 92vw;
+    max-height: 92vh;
+    border-radius: 12px;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+    cursor: default;
+}
+
+.lightbox-close {
+    position: absolute;
+    top: 18px;
+    right: 20px;
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    font-size: 24px;
+    line-height: 1;
+}
+
+.lightbox-close:hover {
+    background: rgba(255, 255, 255, 0.22);
+}
+
+/* ---------------------------------------------------- segmented control */
+
+.segmented {
+    margin-top: 6px;
+    display: inline-flex;
+    gap: 3px;
+    padding: 3px;
+    width: fit-content;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface-2);
+}
+
+.seg {
+    padding: 6px 18px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 13px;
+    font-weight: 550;
+}
+
+.seg:hover:not(.active) {
+    color: var(--text);
+}
+
+.seg.active {
+    background: var(--accent);
+    color: var(--accent-fg);
+}
+
+/* ---------------------------------------------------------- message edit */
+
+.msg-role {
+    margin-bottom: 7px;
+    color: var(--muted);
+    font-size: 11px;
+    font-family: var(--mono);
+    letter-spacing: 0.02em;
+}
+
+/* Shown on a reply we rescued from a runaway output loop (lib/outputGuard.ts), or
+   carrying a non-fatal note: a small muted line with an amber dot above the answer. */
+.msg-notice {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 9px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.msg-notice::before {
+    content: '';
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--amber);
+}
+
+/* The "needs your input" block shown under an assistant message while it has
+   paused on a clarifying question (ask_question). Used by both the Chat section
+   and the Kanban pane — App.css is loaded globally. */
+.msg-question {
+    margin-top: 10px;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.msg-question-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+    color: var(--amber);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.msg-question-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--amber);
+    animation: conv-status-pulse 1.6s ease-in-out infinite;
+}
+
+.msg-question-text {
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.msg-question-options {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 14px;
+}
+
+.msg-question-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    width: 100%;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--background, var(--surface));
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease;
+}
+
+.msg-question-option:hover {
+    border-color: var(--border-strong);
+    background: color-mix(in srgb, var(--amber) 6%, var(--background, var(--surface)));
+}
+
+.msg-question-option-number {
+    flex: 0 0 auto;
+    width: 22px;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+}
+
+.msg-question-option-body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.msg-question-option-title {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.msg-question-option-description {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.4;
+}
+
+.msg-question-hint {
+    margin-top: 10px;
+    color: var(--muted);
+    font-size: 11.5px;
+}
+
+/* "Other" row always shows a text field so the user can type any answer. */
+.msg-question-other {
+    cursor: default;
+}
+
+.msg-question-other:hover {
+    border-color: var(--border);
+    background: var(--background, var(--surface));
+}
+
+.msg-question-other-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    margin-top: 2px;
+}
+
+.msg-question-other-input {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.msg-question-other-input:focus {
+    outline: none;
+    border-color: var(--amber);
+}
+
+.msg-question-other-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.msg-question-other-skip,
+.msg-question-other-submit {
+    padding: 6px 12px;
+    border-radius: 4px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease;
+}
+
+.msg-question-other-skip {
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+}
+
+.msg-question-other-skip:hover {
+    border-color: var(--border-strong);
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.msg-question-other-submit {
+    border: 1px solid var(--amber);
+    background: var(--amber);
+    color: #fff;
+}
+
+.msg-question-other-submit:hover:not(:disabled) {
+    filter: brightness(0.92);
+}
+
+.msg-question-other-submit:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* "Read <url>" line above an assistant reply when the turn fetched web pages.
+   Global (App.css) so the Kanban pane gets it too. */
+.msg-fetched {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px 12px;
+    margin-bottom: 9px;
+    font-size: 12px;
+}
+
+.msg-fetched-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+.msg-fetched-item::before {
+    content: '';
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--green);
+}
+
+.msg-fetched-item.is-failed {
+    color: var(--danger);
+}
+
+.msg-fetched-item.is-failed::before {
+    background: var(--danger);
+}
+
+.msg-body {
+    color: var(--text);
+    font-size: 14.5px;
+    line-height: 1.68;
+    word-break: break-word;
+}
+
+.msg-body > :first-child {
+    margin-top: 0;
+}
+
+.msg-body > :last-child {
+    margin-bottom: 0;
+}
+
+.msg-body p {
+    margin: 0 0 12px;
+}
+
+.msg-body h1,
+.msg-body h2,
+.msg-body h3 {
+    margin: 18px 0 10px;
+    line-height: 1.3;
+}
+
+.msg-body h1 {
+    font-size: 1.4em;
+}
+
+.msg-body h2 {
+    font-size: 1.22em;
+}
+
+.msg-body h3 {
+    font-size: 1.08em;
+}
+
+.msg-body ul,
+.msg-body ol {
+    margin: 8px 0 12px;
+    padding-left: 22px;
+}
+
+.msg-body li {
+    margin: 4px 0;
+}
+
+.msg-body a {
+    color: var(--link);
+    text-decoration: none;
+}
+
+.msg-body a:hover {
+    text-decoration: underline;
+}
+
+/* Clickable file path inside a "⚙ read_file — read `path`" tool-line annotation.
+   The link wraps a <code> path; give it a link tint + pointer so it reads as
+   actionable rather than a plain inline code span. */
+.msg-body a[href^="chatoss-file:"] {
+    cursor: pointer;
+}
+.msg-body a[href^="chatoss-file:"] code {
+    color: var(--link);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.msg-body blockquote {
+    margin: 12px 0;
+    padding: 2px 14px;
+    border-left: 2px solid var(--border-strong);
+    color: var(--text-2);
+}
+
+.msg-body code {
+    padding: 1.5px 5px;
+    border-radius: 5px;
+    background: var(--surface-2);
+    font-size: 0.88em;
+}
+
+.msg-body pre {
+    max-width: 100%;
+    overflow: auto;
+    margin: 12px 0;
+    padding: 14px 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--code-bg);
+    line-height: 1.5;
+}
+
+.msg-body pre code {
+    padding: 0;
+    background: transparent;
+    font-size: 12.5px;
+}
+
+.code-block {
+    position: relative;
+    margin: 12px 0;
+}
+
+.code-block pre {
+    margin: 0;
+}
+
+.code-copy {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 9px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 11px;
+    font-family: var(--mono);
+    opacity: 0;
+    transition: opacity 120ms ease, color 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+
+.code-block:hover .code-copy,
+.code-copy:focus-visible {
+    opacity: 1;
+}
+
+.code-copy:hover {
+    color: var(--text);
+    border-color: var(--border-strong);
+    background: var(--surface-2);
+}
+
+.code-copy.copied {
+    opacity: 1;
+    color: var(--green);
+    border-color: var(--green);
+}
+
+/* per-message copy button (whole assistant response) */
+.msg-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 10px;
+    opacity: 0;
+    transition: opacity 130ms ease;
+}
+
+.msg.assistant:hover .msg-actions,
+.msg-actions:has(.copied) {
+    opacity: 1;
+}
+
+.msg-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 9px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 11px;
+    font-family: var(--mono);
+    transition: color 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+
+.msg-action:hover {
+    color: var(--text);
+    border-color: var(--border-strong);
+    background: var(--surface-2);
+}
+
+.msg-action.copied {
+    color: var(--green);
+    border-color: var(--green);
+}
+
+.msg-body table {
+    width: 100%;
+    margin: 12px 0;
+    border-collapse: collapse;
+    font-size: 13px;
+    /* Let columns size to content first; only shrink to viewport if the table is
+       genuinely wider than the pane. table-layout auto + min-content sizing keeps
+       short words like "Fields" from breaking mid-word ("Field\ns") the way a
+       forced-equal-width first column can. */
+    table-layout: auto;
+}
+
+.msg-body th,
+.msg-body td {
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    text-align: left;
+    /* Never break a single word across lines inside a cell. Words stay whole and
+       wrap only at spaces; a too-wide cell grows the column (table-layout: auto)
+       instead of hyphenating/mid-word-breaking. This is the fix for the first
+       column wrapping "Fields" at the "s". */
+    word-break: keep-all;
+    overflow-wrap: normal;
+    white-space: normal;
+}
+
+.msg-body th {
+    background: var(--surface-2);
+    white-space: nowrap;
+}
+
+/* Horizontal-scroll wrapper around markdown tables (see the `table` component in
+   each section's markdownComponents). Lets a table grow to its natural content
+   width (words kept whole by th/td word-break: keep-all) and scroll sideways
+   inside the message bubble instead of mid-word-breaking or blowing out layout.
+   max-width: 100% keeps it within the bubble; margin mirrors the table's own. */
+.msg-table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    margin: 12px 0;
+}
+.msg-table-wrap > table {
+    margin: 0;
+}
+
+.msg-body hr {
+    margin: 18px 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+}
+
+/* typing indicator */
+.typing {
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    height: 22px;
+}
+
+.typing span {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--muted);
+    animation: typing-bounce 1.2s infinite ease-in-out;
+}
+
+.typing span:nth-child(2) {
+    animation-delay: 0.15s;
+}
+
+.typing span:nth-child(3) {
+    animation-delay: 0.3s;
+}
+
+@keyframes typing-bounce {
+    0%, 60%, 100% {
+        opacity: 0.3;
+        transform: translateY(0);
+    }
+    30% {
+        opacity: 1;
+        transform: translateY(-3px);
+    }
+}
+
+/* reasoning / thinking */
+.thinking {
+    margin-bottom: 12px;
+    border-left: 2px solid var(--border-strong);
+    padding-left: 12px;
+}
+
+.thinking-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    font-family: var(--mono);
+    padding: 0;
+}
+
+.thinking-toggle:hover {
+    color: var(--text-2);
+}
+
+.thinking-caret {
+    display: inline-block;
+    transition: transform 140ms ease;
+}
+
+.thinking-caret.open {
+    transform: rotate(90deg);
+}
+
+.thinking-body {
+    min-width: 0;
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    /* Cap a long reasoning trace instead of letting it grow unbounded and push
+       the rest of the transcript down — scrolls internally past this height. */
+    max-height: 320px;
+    overflow-y: auto;
+}
+
+.thinking-body p {
+    margin: 0 0 8px;
+}
+
+/* Contain code/long tokens in the reasoning trace so nothing bleeds off-screen. */
+.thinking-body pre {
+    max-width: 100%;
+    overflow: auto;
+    margin: 8px 0;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--code-bg);
+    line-height: 1.5;
+}
+
+.thinking-body code {
+    overflow-wrap: anywhere;
+}
+
+.shimmer {
+    background: linear-gradient(90deg, var(--muted) 25%, var(--text) 50%, var(--muted) 75%);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: shimmer 1.6s linear infinite;
+}
+
+@keyframes shimmer {
+    to {
+        background-position: -200% 0;
+    }
+}
+
+/* -------------------------------------------------------------- composer */
+
+/* Queued mid-turn messages — the anti-drop strip (code/pane/QueuedMessages.tsx).
+   Messages the user submitted while a turn was running: they show here immediately,
+   are drained into ONE follow-up turn when the live turn ends, and each is
+   cancellable / sendable-now. Defined HERE (App.css, global via main.tsx) rather
+   than in code.css because every engine's pane (Chat, Kanban, Models, Connect)
+   now renders the strip — one definition, no per-section copies. Kept the
+   original .code-queued class names so the Code pane's markup is untouched. */
+.code-queued {
+    width: min(100%, 760px);
+    margin: 0 auto 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.code-queued-item {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 6px 10px;
+    border: 1px dashed var(--border);
+    border-radius: 10px;
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-size: 13px;
+}
+
+.code-queued-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.code-queued-images {
+    margin-bottom: 0;
+}
+
+.code-queued-tag {
+    flex: 0 0 auto;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--faint);
+}
+
+.code-queued-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.code-queued-cancel {
+    flex: 0 0 auto;
+    width: 20px;
+    height: 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--faint);
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.code-queued-cancel:hover {
+    background: var(--surface);
+    color: var(--text);
+}
+
+/* "Send now" up-arrow: jumps this queued message to the front (interrupts the
+   current AI response). Same compact 20px button as the cancel ×, but the arrow
+   signals "send / move up" vs the ×'s "delete". Subtle by default (faint), and
+   brightens on hover like the cancel button. */
+.code-queued-send {
+    flex: 0 0 auto;
+    width: 20px;
+    height: 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--faint);
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.code-queued-send:hover {
+    background: var(--surface);
+    color: var(--text);
+}
+
+.composer-wrap {
+    padding: 8px 24px 16px;
+    background: linear-gradient(180deg, transparent, var(--bg) 40%);
+}
+
+.composer {
+    width: min(100%, 760px);
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 12px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 18px;
+    background: var(--surface);
+    box-shadow: var(--composer-shadow);
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.composer:focus-within {
+    border-color: var(--focus-border);
+}
+
+.composer-input {
+    width: 100%;
+    min-height: 24px;
+    max-height: 200px;
+    resize: none;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+    padding: 2px 4px;
+    font-size: 15px;
+    line-height: 1.5;
+}
+
+.composer-input::placeholder {
+    color: var(--faint);
+}
+
+.composer-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    /* Safety valve for narrow panes: once the model name is fully ellipsized and
+       the row still can't fit, wrap the actions cluster to its own line instead
+       of letting the two clusters overlap (bit us when the globe button landed). */
+    flex-wrap: wrap;
+    row-gap: 6px;
+}
+
+.composer-controls {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+
+.pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 30px;
+    max-width: 100%;
+    padding: 0 11px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-size: 12px;
+    font-family: var(--mono);
+    transition: background 130ms ease, color 130ms ease, border-color 130ms ease;
+}
+
+.pill:hover {
+    background: var(--surface-3);
+    color: var(--text);
+}
+
+.pill-dot {
+    width: 7px;
+    height: 7px;
+    flex: 0 0 auto;
+    border-radius: 999px;
+    background: var(--amber);
+}
+
+.pill-dot.online {
+    background: var(--green);
+}
+
+.pill-dot.offline {
+    background: var(--danger);
+}
+
+/* Plain-text model trigger (no pill chrome): a status dot + family name, and —
+   when the family has more than one installed param size — a muted param tag to
+   its right that opens its own sub-picker. Claude-desktop style; saves space. */
+.model-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.model-name-btn,
+.model-param-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    min-width: 0;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12px;
+    font-family: var(--mono);
+    cursor: pointer;
+    transition: background 130ms ease, color 130ms ease;
+}
+
+.model-name-btn:hover,
+.model-param-btn:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.model-name-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 200px;
+    color: var(--text);
+}
+
+.model-name-btn.warn .model-name-text {
+    color: var(--amber);
+}
+
+/* The param tag reads as a secondary choice — muted until hovered. */
+.model-param-btn {
+    color: var(--muted);
+}
+
+.model-param-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 120px;
+}
+
+.model-caret {
+    flex: 0 0 auto;
+    opacity: 0.5;
+}
+
+/* right-side cluster: model selector + send button. Shrinkable (min-width: 0)
+   so the model name ellipsizes before the cluster can collide with the left
+   controls; margin-left keeps it right-aligned even when the row wraps. */
+.composer-actions {
+    flex: 0 1 auto;
+    min-width: 0;
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.composer-send {
+    flex: 0 0 auto;
+}
+
+/* Instant ⟷ Thinking sliding segmented toggle */
+.mode-toggle {
+    position: relative;
+    flex: 0 0 auto;
+    display: inline-grid;
+    grid-template-columns: 1fr 1fr;
+    height: 30px;
+    padding: 3px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface-2);
+}
+
+.mode-toggle-thumb {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    left: 3px;
+    width: calc(50% - 3px);
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    transition: transform 170ms ease, background 150ms ease, border-color 150ms ease;
+}
+
+.mode-toggle.is-thinking .mode-toggle-thumb {
+    transform: translateX(100%);
+    background: color-mix(in srgb, var(--blue) 18%, var(--surface));
+    border-color: color-mix(in srgb, var(--blue) 55%, var(--border));
+}
+
+.mode-toggle.is-instant .mode-toggle-thumb {
+    background: color-mix(in srgb, var(--fire) 16%, var(--surface));
+    border-color: color-mix(in srgb, var(--fire) 50%, var(--border));
+}
+
+.mode-opt {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    padding: 0 13px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    font-family: var(--mono);
+    white-space: nowrap;
+    transition: color 150ms ease;
+}
+
+.mode-opt[aria-pressed="true"] {
+    color: var(--text);
+}
+
+/* Thinking-locked models: Fast can't be chosen (reasoning is mandatory). */
+.mode-opt:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.mode-toggle.is-instant .mode-opt[aria-pressed="true"] {
+    color: var(--fire);
+}
+
+.mode-toggle.is-thinking .mode-opt[aria-pressed="true"] {
+    color: var(--blue);
+}
+
+.composer-send {
+    flex: 0 0 auto;
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--accent-fg);
+    transition: opacity 130ms ease, transform 120ms ease;
+}
+
+.composer-send:hover:not(:disabled) {
+    transform: translateY(-1px);
+}
+
+.composer-send:disabled {
+    background: var(--surface-3);
+    color: var(--faint);
+}
+
+.composer-send.stop {
+    background: var(--surface-3);
+    color: var(--text);
+}
+
+.composer-send.stop:hover {
+    background: var(--border-strong);
+}
+
+.composer-hint {
+    width: min(100%, 760px);
+    margin: 8px auto 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    color: var(--faint);
+    font-size: 11px;
+    font-family: var(--mono);
+}
+
+.composer-hint__privacy {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.composer-hint__tokens {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+.composer-hint__tokens.is-warn {
+    color: var(--amber);
+}
+
+.composer-hint__tokens.is-over {
+    color: var(--danger);
+}
+
+.composer-hint__sep {
+    color: var(--faint);
+}
+
+.token-ring {
+    display: block;
+    flex-shrink: 0;
+}
+
+/* ── Context-breakdown popover (click the token gauge) ───────────────────────
+   Opens upward from the composer footer's token gauge in all three sections.
+   Category colors come inline from each pane's CTX_COLORS map. */
+.ctxpop-anchor {
+    position: relative;
+    display: inline-flex;
+}
+
+button.composer-hint__tokens {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    cursor: pointer;
+}
+
+button.composer-hint__tokens:hover {
+    color: var(--text);
+}
+
+.ctxpop {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 10px);
+    width: 274px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+    z-index: 60;
+    text-align: left;
+    cursor: default;
+    white-space: normal;
+}
+
+.ctxpop-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 8px;
+}
+
+.ctxpop-head span:first-child {
+    color: var(--text);
+    font-weight: 600;
+}
+
+.ctxpop-total {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.ctxpop-bar {
+    display: flex;
+    height: 6px;
+    border-radius: 3px;
+    overflow: hidden;
+    background: var(--surface-2);
+    margin-bottom: 10px;
+}
+
+.ctxpop-bar span {
+    display: block;
+    height: 100%;
+    min-width: 2px;
+}
+
+.ctxpop-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.ctxpop-rows li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text);
+}
+
+.ctxpop-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: 0 0 auto;
+    background: var(--faint);
+}
+
+.ctxpop-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ctxpop-tokens {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.ctxpop-pct {
+    width: 46px;
+    text-align: right;
+    color: var(--faint);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.ctxpop-rows li.is-free .ctxpop-label,
+.ctxpop-rows li.is-free .ctxpop-tokens {
+    color: var(--faint);
+}
+
+.ctxpop-note {
+    margin-top: 10px;
+    font-size: 11.5px;
+    color: var(--muted);
+    font-style: italic;
+}
+
+/* Manual compaction — the Compact button in the breakdown popover (the SAME
+   engine entry point as the composer's '/compact' command). Full-width
+   secondary button + one-line hint, mirroring .ctxpop-tools-all. */
+.ctxpop-compact {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 10px;
+}
+
+.ctxpop-compact-btn {
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.ctxpop-compact-btn:hover:not(:disabled) {
+    background: var(--surface-3);
+}
+
+.ctxpop-compact-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.ctxpop-compact-hint {
+    font-size: 11px;
+    color: var(--muted);
+}
+
+/* ── Tools section (overall tool estimates + Manage tools drill-in) ─────────
+   Sits at the top of the breakdown popover: the two tool categories with their
+   token counts, and a "Manage tools" button that opens the Tool providers list
+   (search bar + per-provider toggles, the +/@ picker pattern). */
+
+.ctxpop-tools {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+    margin-bottom: 8px;
+}
+
+.ctxpop-tools-head {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 6px;
+}
+
+.ctxpop-tools-all {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    margin-top: 6px;
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.ctxpop-tools-all:hover {
+    background: var(--surface-3);
+}
+
+.ctxpop-tools-chevron {
+    display: inline-flex;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1;
+}
+
+/* Compact switch (mirrors the Connect app's toggle, sized for the popover). */
+.ctxpop-switch {
+    display: inline-flex;
+    align-items: center;
+    border: none;
+    background: transparent;
+    padding: 0;
+    cursor: pointer;
+    flex: 0 0 auto;
+}
+
+.ctxpop-switch:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.ctxpop-switch-track {
+    width: 28px;
+    height: 16px;
+    border-radius: 999px;
+    background: var(--surface-3);
+    border: 1px solid var(--border-strong);
+    position: relative;
+    transition: background 130ms ease, border-color 130ms ease;
+}
+
+.ctxpop-switch.on .ctxpop-switch-track {
+    background: var(--green);
+    border-color: var(--green);
+}
+
+.ctxpop-switch-knob {
+    position: absolute;
+    top: 1px;
+    left: 1px;
+    width: 12px;
+    height: 12px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    transition: transform 130ms ease;
+}
+
+.ctxpop-switch.on .ctxpop-switch-knob {
+    transform: translateX(12px);
+}
+
+/* The Tool providers view (search bar + toggles, the +/@ picker pattern). */
+.ctxpop-mcps-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 8px;
+}
+
+.ctxpop-mcps-back {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    padding: 0;
+}
+
+.ctxpop-mcps-back:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.ctxpop-mcps-note {
+    margin: 0 0 8px;
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--muted);
+}
+
+/* Read-only (Plan/Ask) chats never send MCP tools — say so where the user
+   flips the toggle, or an enabled provider looks broken. */
+.ctxpop-mcps-note--warn {
+    color: var(--text);
+    border-left: 2px solid var(--accent);
+    padding-left: 7px;
+}
+
+.ctxpop-mcps-search {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 6px 9px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 12px;
+    font-family: inherit;
+    margin-bottom: 8px;
+}
+
+.ctxpop-mcps-search:focus {
+    outline: none;
+    border-color: var(--accent);
+}
+
+.ctxpop-mcps-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 240px;
+    overflow-y: auto;
+}
+
+.ctxpop-mcps-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 6px;
+    border-radius: 8px;
+    font-size: 12px;
+    color: var(--text);
+}
+
+.ctxpop-mcps-row:hover {
+    background: var(--surface-2);
+}
+
+.ctxpop-mcps-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: 0 0 auto;
+    background: var(--faint);
+}
+
+.ctxpop-mcps-dot[data-status='ready'] {
+    background: var(--green);
+}
+
+.ctxpop-mcps-dot[data-status='connecting'] {
+    background: #e0a63f;
+}
+
+.ctxpop-mcps-dot[data-status='error'] {
+    background: #e05b5b;
+}
+
+.ctxpop-mcps-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ctxpop-mcps-count {
+    color: var(--faint);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.ctxpop-mcps-empty {
+    padding: 8px 6px;
+    font-size: 12px;
+    color: var(--faint);
+}
+
+/* ── Cloud usage limit footer (below the context breakdown) ─────────────────
+   Mirrors the Settings > Usage card: a divider, a "Cloud usage limit this
+   month" header, then either a plan + % used bar (paid) or an upgrade CTA
+   (free / signed-out). Display-only — usage is shown as a percentage of the
+   plan, never a dollar amount. */
+.ctxpop-cloud {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+}
+
+.ctxpop-cloud-head {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 8px;
+}
+
+.ctxpop-cloud-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 6px;
+}
+
+.ctxpop-cloud-label {
+    color: var(--text);
+}
+
+.ctxpop-cloud-value {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.ctxpop-cloud-dim {
+    color: var(--faint);
+}
+
+.ctxpop-cloud-bar {
+    height: 6px;
+    border-radius: 3px;
+    overflow: hidden;
+    background: var(--surface-2);
+}
+
+.ctxpop-cloud-bar-fill {
+    display: block;
+    height: 100%;
+    background: #3fb2c4;
+    border-radius: 3px;
+    transition: width 0.2s ease;
+}
+
+.ctxpop-cloud-bar-fill.near {
+    background: #e0a63f;
+}
+
+.ctxpop-cloud-cta {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.ctxpop-cloud-cta p {
+    margin: 0;
+    font-size: 11.5px;
+    color: var(--muted);
+    line-height: 1.4;
+}
+
+.ctxpop-cloud-upgrade {
+    align-self: flex-start;
+    padding: 5px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.ctxpop-cloud-upgrade:hover {
+    background: color-mix(in srgb, var(--accent, #5b8def) 12%, var(--surface-2));
+    border-color: var(--accent, #5b8def);
+}
+
+.composer-note {
+    width: min(100%, 760px);
+    margin: 0 auto 8px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--amber) 12%, var(--surface));
+    color: var(--text);
+    font-size: 12px;
+}
+
+/* Borderless "+" add button — opens the board/file popover. No pill chrome, just
+   the icon, so it reads as a quiet affordance to the left of the Fast/Thinking
+   control. */
+.composer-add-btn {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: background 130ms ease, color 130ms ease;
+}
+
+.composer-add-btn:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.composer-add-btn[aria-expanded='true'] {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+/* Globe web-search toggle — same quiet chrome as the "+" button; the accent
+   tint marks it ON. Only rendered while an Ollama account is signed in. */
+.composer-globe-btn {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: background 130ms ease, color 130ms ease;
+}
+
+.composer-globe-btn:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.composer-globe-btn.on {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    color: var(--accent);
+}
+
+.attachments {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 2px 2px 8px;
+}
+
+.attachment {
+    position: relative;
+    width: 56px;
+    height: 56px;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+}
+
+.attachment img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.attachment-remove {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 18px;
+    height: 18px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font-size: 14px;
+    line-height: 1;
+}
+
+.attachment-remove:hover {
+    background: rgba(0, 0, 0, 0.8);
+}
+
+/* -------------------------------------------------------- model selector */
+
+.model-selector {
+    position: relative;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+}
+
+.model-popover {
+    position: absolute;
+    bottom: calc(100% + 10px);
+    right: 0;
+    left: auto;
+    /* Fits its longest model name: at least 360px, at most 440px — past that the name WRAPS
+       (v1.36.0: a long cloud name overflowed a fixed 360px and scrolled the list sideways; the
+       owner's own `deepseek-v4.1-flash:cloud · cloud · 1M` row needs 424px on one line).
+       440 is MODEL_POPOVER_MAX_WIDTH in ModelSelector.tsx, which also holds the width while open. */
+    width: max-content;
+    min-width: min(360px, 86vw);
+    max-width: min(86vw, 440px);
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border-strong);
+    border-radius: 14px;
+    background: var(--elevated);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+    z-index: 30;
+    animation: popover-in 120ms ease;
+}
+
+/* Flip below the trigger when there isn't room above (e.g. the edit composer). */
+.model-popover.drop-down {
+    top: calc(100% + 10px);
+    bottom: auto;
+    animation: popover-in-down 120ms ease;
+}
+
+/* The param sub-picker lists one family's variants. Wide enough that a row's
+   capability pills stay on a single line; a long tag grows it like the main list. */
+.model-popover-param {
+    min-width: min(300px, 86vw);
+}
+
+/* Claude-style popover header: a muted dimension label + the current choice in
+   bold (e.g. "Parameters 12b"), so the popup names what's being selected. */
+.model-popover-head {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    padding: 10px 12px 9px;
+    border-bottom: 1px solid var(--border);
+}
+
+.model-popover-head-label {
+    color: var(--muted);
+    font-size: 12.5px;
+}
+
+.model-popover-head-value {
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+@keyframes popover-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+
+@keyframes popover-in-down {
+    from {
+        opacity: 0;
+        transform: translateY(-6px);
+    }
+}
+
+.model-search {
+    padding: 10px;
+    border-bottom: 1px solid var(--border);
+}
+
+.model-search input {
+    width: 100%;
+    height: 34px;
+    padding: 0 11px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+}
+
+.model-search input:focus {
+    outline: 0;
+    border-color: var(--border-strong);
+}
+
+.model-search input::placeholder {
+    color: var(--muted);
+}
+
+.model-list {
+    max-height: 320px;
+    /* Never sideways: a row that cannot fit wraps (see .model-row-name). */
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.model-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 9px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+}
+
+.model-row.selectable:hover,
+.model-row.pull-action:hover {
+    background: var(--surface-2);
+}
+
+.model-row.active {
+    background: var(--surface-2);
+}
+
+.model-check {
+    width: 14px;
+    flex: 0 0 auto;
+    color: var(--green);
+    font-size: 12px;
+    text-align: center;
+}
+
+.model-row-main {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+/* Top line of a model row: bold name · muted size · muted max-context, on one
+   line; the capability pills sit on the line below (.cap-badges). */
+.model-row-head {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+}
+
+/* A name too long for the popover's 440px WRAPS (at its hyphens, or anywhere — model ids have few
+   spaces) while its "· cloud · 1M" details stay beside its first line, instead of running past the
+   edge and scrolling the list sideways. */
+.model-row-name {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+    font-family: var(--mono);
+    font-weight: 550;
+    color: var(--text);
+}
+
+/* The name takes its full width when it fits; past the popover's cap it is the one thing on its line
+   that yields (the logo, dots and details keep their size) — so it wraps. */
+.model-row-head .model-row-name {
+    flex: 0 1 auto;
+}
+
+/* Second line of a local model row: param · size · context, all muted.
+   Sits below the name, on its own line so the name is always fully visible. */
+.model-row-dims {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+
+.model-row-dim {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    font-size: 12px;
+    font-family: var(--mono);
+    font-weight: 400;
+    color: var(--muted);
+}
+
+.model-row-dot {
+    flex: 0 0 auto;
+    color: var(--muted);
+    opacity: 0.5;
+}
+
+.model-row-sub {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--muted);
+    font-size: 11px;
+    flex-wrap: wrap;
+}
+
+.cap-badges {
+    display: inline-flex;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+
+.cap-badge {
+    padding: 1px 6px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-size: 10px;
+    font-family: var(--mono);
+}
+
+/* Second-line meta cluster on a cloud model row — holds the usage-draw meter
+   and the "top for coding" badge. A small, subtle inline row, not a prominent
+   label, so it reads as info without crowding the row. */
+.model-row-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 1px;
+    flex-wrap: wrap;
+}
+
+/* Compact usage-draw meter for cloud rows — the ONLY cost signal (no dollar
+   amounts; see lib/modelMeta.ts). A quieter, row-sized version of the Models
+   app's UsageMeter: 5 ascending bars + a lowercase label. */
+.model-usage {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+
+.model-usage-bars {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+}
+
+.model-usage-bars i {
+    width: 2.5px;
+    border-radius: 1px;
+    background: var(--token-track);
+}
+
+.model-usage-bars i:nth-child(1) { height: 4px; }
+.model-usage-bars i:nth-child(2) { height: 5px; }
+.model-usage-bars i:nth-child(3) { height: 6px; }
+.model-usage-bars i:nth-child(4) { height: 7px; }
+.model-usage-bars i:nth-child(5) { height: 8px; }
+
+.model-usage--very-low .model-usage-bars i.on,
+.model-usage--low .model-usage-bars i.on {
+    background: var(--green);
+}
+.model-usage--medium .model-usage-bars i.on {
+    background: var(--amber);
+}
+.model-usage--high .model-usage-bars i.on,
+.model-usage--very-high .model-usage-bars i.on {
+    background: var(--fire);
+}
+
+.model-usage-label {
+    font-size: 10px;
+    color: var(--muted);
+}
+
+/* Subtle "top for coding" badge for models with a reported SWE-bench /
+   Terminal-Bench score. A single small pill — non-annoying suggestion. */
+.model-code-badge {
+    padding: 0 5px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 10px;
+    font-family: var(--mono);
+}
+
+/* Parameter-size tag on local Ollama rows (e.g. "7B", "70B"). Uses the shared
+   muted dim style, just marked for selective emphasis if needed. Informative,
+   not prominent. */
+.model-row-param {
+    font-weight: 400;
+    color: var(--text-2);
+}
+
+/* Small Ollama llama mark just left of the model name on Ollama rows (local +
+   :cloud), replacing the old "Ollama" pill. */
+.model-row-ollama-logo {
+    display: inline-flex;
+    align-items: center;
+    align-self: center;
+    flex: 0 0 auto;
+    margin-right: 5px;
+}
+
+.model-row-ollama-logo img {
+    width: 18px;
+    height: 18px;
+    object-fit: contain;
+}
+
+.row-action {
+    flex: 0 0 auto;
+    padding: 4px 9px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 11px;
+    font-family: var(--mono);
+    opacity: 0;
+    transition: opacity 120ms ease, background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.model-row:hover .row-action {
+    opacity: 1;
+}
+
+.row-action:hover {
+    background: var(--surface-3);
+    color: var(--text);
+}
+
+.row-action.pull {
+    opacity: 1;
+    border-color: var(--border-strong);
+    color: var(--text);
+}
+
+.row-action.danger:hover {
+    color: var(--danger);
+    border-color: var(--danger);
+}
+
+.model-row-actions {
+    flex: 0 0 auto;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 52px;
+    min-height: 24px;
+}
+
+.model-row-actions .row-action {
+    position: absolute;
+    right: 0;
+}
+
+/* Cloud-model marker — visible until hover swaps in Delete. */
+.row-cloud {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    color: var(--text-2);
+    transition: opacity 120ms ease;
+}
+
+.model-row:hover .row-cloud {
+    opacity: 0;
+}
+
+/* Cloud models keep their cloud glyph visible even on hover — a persistent
+   right-side indicator, like the Ollama app. The exception is a LOCKED cloud
+   row (.disabled): there the glyph still fades on hover so the Upgrade action
+   can swap into its place. */
+.model-row.cloud-row:not(.disabled):hover .row-cloud {
+    opacity: 1;
+}
+
+/* Ollama cloud rows are an exception to the exception: they carry a hover Delete
+   (like local rows), so their cloud glyph fades on hover to free the right-side
+   action slot. OpenRouter cloud rows have no Delete and keep the glyph. */
+.model-row.cloud-row.ollama-cloud-row:not(.disabled):hover .row-cloud {
+    opacity: 0;
+}
+
+/* Filter strip under the picker's search box: Cloud switch (left) + Recent/A–Z
+   sort (right). */
+.model-filter-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px 8px;
+}
+
+.model-sort-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+}
+
+.model-sort-toggle button {
+    border: 0;
+    border-radius: 6px;
+    padding: 3px 9px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 11px;
+    font-family: var(--mono);
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+}
+
+.model-sort-toggle button.active {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.model-cloud-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--text-2);
+    font-size: 11px;
+    font-family: var(--mono);
+}
+
+/* Left cluster of the filter strip: the Cloud toggle + the "Models" link, kept
+   together so space-between still pins the sort toggle to the right. */
+.model-filter-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+/* "Models" link beside the Cloud toggle — jumps to the Models app. Quiet chip
+   styled like the sort toggle; the trailing glyph signals it leaves the picker. */
+.model-browse-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-size: 11px;
+    font-family: var(--mono);
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.model-browse-link:hover {
+    background: var(--surface-3);
+    color: var(--text);
+    border-color: var(--border-strong);
+}
+
+.model-filter-row > .model-sort-toggle {
+    /* Make sure the Recent/A–Z toggle stays on the right side of the filter row. */
+    flex: 0 0 auto;
+}
+
+/* Compact switch variant for dense UI (the picker's Cloud filter). */
+.switch.small {
+    width: 32px;
+    height: 18px;
+}
+
+.switch.small .switch-knob {
+    width: 12px;
+    height: 12px;
+}
+
+.switch.small.on .switch-knob {
+    transform: translateX(14px);
+}
+
+.model-row.pull-action .model-check,
+.model-row.missing {
+    color: var(--text-2);
+}
+
+.model-row.missing {
+    background: color-mix(in srgb, var(--amber) 10%, transparent);
+}
+
+.model-row.missing .model-row-sub {
+    color: var(--amber);
+}
+
+.model-row.pulling {
+    flex-direction: row;
+    align-items: flex-start;
+    cursor: default;
+}
+
+.pull-track {
+    margin-top: 6px;
+    width: 100%;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--surface-3);
+    overflow: hidden;
+}
+
+.pull-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--green);
+    transition: width 200ms ease;
+}
+
+.pull-fill.indeterminate {
+    width: 40%;
+    animation: indeterminate 1.2s infinite ease-in-out;
+}
+
+@keyframes indeterminate {
+    0% {
+        margin-left: -40%;
+    }
+    100% {
+        margin-left: 100%;
+    }
+}
+
+.model-empty {
+    padding: 18px 12px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.model-empty code {
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--surface-2);
+    font-size: 11px;
+}
+
+/* ── Cloud model rows (web-app OpenRouter models, tier-gated) ─────────────── */
+
+.model-group-label {
+    margin: 6px 10px 2px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+}
+.model-group-label:first-child {
+    border-top: 0;
+    padding-top: 0;
+}
+
+/* The key badge on custom rows — the user's own API-key models. Rendered to
+   the LEFT of the name (mirrors .model-row-ollama-logo's placement) so a key
+   model is never confused with a cloud (OpenRouter) model. */
+.model-row-key {
+    display: inline-flex;
+    align-items: center;
+    align-self: center;
+    flex: 0 0 auto;
+    margin-right: 5px;
+    color: var(--text-2);
+}
+.model-row-key svg {
+    width: 13px;
+    height: 13px;
+}
+
+/* A cloud model the user can't select yet (not signed in, or above their tier):
+   greyed-out, not hover-highlighted, with a Sign in / Upgrade affordance. */
+.model-row.cloud-row.disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+.model-row.cloud-row.disabled:hover {
+    background: transparent;
+}
+
+/* The tier-aware "why this model is locked" line on a blocked cloud row —
+   e.g. "Closed frontier models are only available on Pro or Ultra." Kept
+   subtle (small, muted) so it reads as an explainer, not a headline. It's a
+   button that triggers the in-app upgrade flow (onUpgrade → /account), so the
+   user can act on the message directly. Never contains a dollar amount
+   (product direction: low-usage / higher-draw / closed-frontier vocabulary). */
+.model-row-gate-msg {
+    display: block;
+    width: 100%;
+    margin-top: 3px;
+    padding: 0;
+    border: none;
+    background: none;
+    text-align: left;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--text-2);
+    cursor: pointer;
+    opacity: 0.85;
+}
+.model-row-gate-msg:hover {
+    opacity: 1;
+    color: var(--text);
+    text-decoration: underline;
+}
+
+/* 🔒 Cloud models the user can't run yet (signed out / free / BYOK plan) — a
+   trailing "Cloud models" group of greyed, non-selectable rows plus the unlock
+   push ("Create account" / "Choose a plan"), which sits right under the group
+   label so it's in view as soon as the group is (the list is capped at 320px).
+   The rows are compact single lines (no capability line). */
+.model-locked-group {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.model-locked-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 9px 4px;
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+}
+
+.model-locked-label svg {
+    width: 12px;
+    height: 12px;
+}
+
+.model-row.locked-row {
+    padding-top: 5px;
+    padding-bottom: 5px;
+}
+
+/* No hover action to swap in on a locked row, so its cloud glyph stays put. */
+.model-row.locked-row:hover .row-cloud {
+    opacity: 1;
+}
+
+/* Prose in the picker fills the width the model NAMES set and wraps in it — it never widens the picker
+   itself (v1.36.0: the popover is width: max-content, and a sentence's max-content is the whole sentence on
+   one line, so the cloud-unlock note alone pushed every picker to its 400px cap). Each sits in a column that
+   stretches it, so containing its inline size changes nothing but its say in the popover's width. */
+.model-cloud-unlock,
+.model-empty,
+.model-row-gate-msg {
+    contain: inline-size;
+}
+
+.model-cloud-unlock {
+    margin: 0 3px 6px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.model-cloud-unlock p {
+    margin: 0;
+}
+
+.model-cloud-unlock strong {
+    color: var(--text);
+    font-weight: 600;
+}
+
+.model-cloud-unlock-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 8px;
+}
+
+.model-cloud-unlock-primary {
+    height: 28px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 7px;
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.model-cloud-unlock-primary:hover {
+    opacity: 0.9;
+}
+
+.model-cloud-unlock-link {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--link);
+    font-size: 12px;
+}
+
+.model-cloud-unlock-link:hover {
+    text-decoration: underline;
+}
+
+.cloud-tier-label {
+    font-weight: 600;
+    color: var(--text-2);
+}
+
+/* ── Cloud login sheet ────────────────────────────────────────────────────── */
+
+.cloud-login-modal {
+    max-width: 380px;
+}
+
+.cloud-login-hint {
+    margin: 0 0 1rem;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-2);
+}
+
+.cloud-login-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.cloud-login-error {
+    margin: 0;
+    color: var(--red, #d33);
+    font-size: 12px;
+}
+
+.cloud-login-divider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 1rem 0 0.75rem;
+    color: var(--muted);
+    font-size: 11px;
+}
+.cloud-login-divider::before,
+.cloud-login-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+}
+
+.cloud-login-oauth {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.cloud-oauth-btn {
+    width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 120ms ease;
+}
+.cloud-oauth-btn:hover {
+    background: var(--surface-3);
+}
+
+/* Toggle line under the form: switch between Sign in and Create account. */
+.cloud-login-switch {
+    margin: 1rem 0 0;
+    font-size: 12px;
+    color: var(--muted);
+    text-align: center;
+}
+.cloud-login-switch button {
+    border: 0;
+    padding: 0;
+    background: none;
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+}
+.cloud-login-switch button:hover {
+    color: var(--text);
+}
+
+/* "Check your email to confirm" info line shown after a successful sign-up. */
+.cloud-login-notice {
+    margin: 0 0 0.75rem;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--green) 12%, transparent);
+    color: var(--text-2);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.cloud-account-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 0;
+    font-size: 13px;
+    border-bottom: 1px solid var(--border);
+}
+.cloud-account-row:last-of-type {
+    border-bottom: 0;
+}
+.cloud-account-label {
+    color: var(--muted);
+}
+.cloud-account-value {
+    color: var(--text);
+    font-weight: 500;
+}
+
+/* ------------------------------------------------------------ scrollbars */
+
+::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--scrollbar);
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-hover);
+    background-clip: content-box;
+}
+
+/* ------------------------------------------------------------ responsive */
+
+@media (max-width: 760px) {
+    /* The sidebar's collapsed/open width is driven by React state (it auto-hides
+       at narrow widths but stays toggleable) — see App.tsx. Don't force the grid
+       here or the toggle can't reopen it. */
+    .model-name-text {
+        max-width: 140px;
+    }
+
+    /* Too narrow for both — keep the token gauge, drop the privacy line. */
+    .composer-hint__privacy {
+        display: none;
+    }
+
+    .composer-hint {
+        justify-content: flex-end;
+    }
+}
+
+/* ------------------------------------------------------- footer + status */
+
+.footer-icon {
+    width: 30px;
+    height: 30px;
+}
+
+.welcome-mark.spin {
+    animation: spin 1.1s linear infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* ------------------------------------------------------------ ollama setup */
+
+.setup {
+    min-height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 24px;
+}
+
+.setup-card {
+    width: min(100%, 460px);
+    display: flex;
+    flex-direction: column;
+    text-align: center;
+}
+
+.setup-mark {
+    width: 56px;
+    height: 56px;
+    margin: 0 auto 16px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--border-strong);
+    border-radius: 14px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 26px;
+    box-shadow: var(--shadow);
+}
+
+.setup-card h1 {
+    margin: 0 0 8px;
+    font-size: 21px;
+    font-weight: 650;
+}
+
+.setup-lead {
+    margin: 0 0 22px;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+.inline-host {
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--surface-2);
+    font-size: 12px;
+}
+
+.setup-step {
+    text-align: left;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    padding: 14px;
+    margin-bottom: 12px;
+}
+
+.setup-step-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-bottom: 10px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.step-num {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-size: 11px;
+    font-weight: 700;
+    font-family: var(--mono);
+}
+
+.setup-primary {
+    width: 100%;
+    height: 38px;
+    border: 0;
+    border-radius: 9px;
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.setup-primary:hover:not(:disabled) {
+    opacity: 0.9;
+}
+
+.setup-primary:disabled {
+    opacity: 0.6;
+}
+
+.setup-secondary {
+    width: 100%;
+    height: 36px;
+    border: 1px solid var(--border-strong);
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text);
+    font-size: 13px;
+}
+
+.setup-secondary:hover {
+    background: var(--surface-2);
+}
+
+.setup-or {
+    margin: 12px 0 8px;
+    text-align: center;
+    color: var(--faint);
+    font-size: 11px;
+    font-family: var(--mono);
+}
+
+.setup-hint {
+    margin: 0;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.cmd-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--code-bg);
+    padding: 8px 10px;
+}
+
+.cmd-row code {
+    flex: 1;
+    min-width: 0;
+    overflow: auto;
+    font-size: 12.5px;
+    color: var(--text);
+    white-space: nowrap;
+}
+
+.cmd-copy {
+    flex: 0 0 auto;
+    padding: 4px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 11px;
+    font-family: var(--mono);
+}
+
+.cmd-copy:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.setup-actions {
+    margin-top: 6px;
+    display: flex;
+    justify-content: center;
+}
+
+.setup-recheck {
+    border: 0;
+    background: transparent;
+    color: var(--link);
+    font-size: 13px;
+    padding: 8px;
+}
+
+.setup-recheck:hover {
+    text-decoration: underline;
+}
+
+.setup-recheck:disabled {
+    color: var(--muted);
+}
+
+/* Small print at the bottom of the setup card — the existing-subscriber
+   "Already have a ChatOSS Cloud plan? Sign in". Deliberately quiet. */
+.setup-footnote {
+    margin: 18px 0 0;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+/* A text-link button inside setup / welcome copy. */
+.setup-inline-link {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--link);
+    font: inherit;
+    cursor: pointer;
+}
+
+.setup-inline-link:hover {
+    text-decoration: underline;
+}
+
+/* --- Setup screen: the BYOK shortcut card ("Use your API key model") ------- */
+
+.setup-choice {
+    text-align: left;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+    padding: 16px;
+    margin-bottom: 12px;
+    box-shadow: var(--shadow);
+}
+
+.setup-choice-head {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.setup-choice-icon {
+    width: 38px;
+    height: 38px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 18px;
+}
+
+.setup-choice h2 {
+    margin: 0 0 3px;
+    font-size: 14px;
+    font-weight: 650;
+}
+
+.setup-choice p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.5;
+}
+
+/* BYOK (API-key) models listed on the setup screen — one row per configured model. */
+.setup-choice-byok-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.setup-choice--byok {
+    margin-bottom: 14px;
+}
+
+.setup-divider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 6px 0 16px;
+    color: var(--faint);
+    font-size: 11px;
+    font-family: var(--mono);
+}
+
+.setup-divider::before,
+.setup-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+}
+
+/* ---------------------------------------------------------------- modal */
+
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    /* Modals sit above EVERYTHING — including a running .aip app's overlay
+       (z 100), so approval prompts triggered by an app are never hidden. */
+    z-index: 200;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(2px);
+}
+
+.modal {
+    width: min(100%, 520px);
+    max-height: min(86vh, 720px);
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    background: var(--elevated);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+}
+
+.modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 18px;
+    border-bottom: 1px solid var(--border);
+}
+
+.modal-header h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 650;
+}
+
+.modal-close {
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 20px;
+    line-height: 1;
+}
+
+.modal-close:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+/* ------------------------------------------------ full-screen Settings */
+/* Settings outgrew a dialog, so it takes the whole window: full-bleed header and
+   footer bars whose content spans the full width (title flush-left, × flush-right;
+   Reset far-left, Cancel/Save far-right), while the scrollable body sits in a
+   centered column. */
+/* Windowed modal (reverted from full-screen, 2026-07-15). Rely on the base
+   .modal-overlay (centered, dimmed, blurred backdrop) + base .modal chrome
+   (border, radius, shadow, elevated surface); only widen the card so the
+   two-column nav + panel layout fits. */
+.settings-modal {
+    width: min(94vw, 940px);
+    max-width: 940px;
+    height: min(86vh, 680px);
+}
+
+/* Full-width rule between the API-Keys subsections (Ollama Cloud / OpenAI). */
+.settings-section-divider {
+    border-top: 1px solid var(--border);
+}
+
+/* Top strip holds only the close button, pushed right so it clears the macOS
+   traffic lights on the left. The "Settings" title lives in the content column
+   (.settings-page-title) — Cursor-style — so nothing overlaps the window
+   controls. */
+.settings-modal .modal-header {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    border-bottom: 0;
+    padding: 14px 20px 0;
+}
+
+.settings-modal .modal-footer {
+    display: block;
+    padding-left: 24px;
+    padding-right: 24px;
+}
+
+/* Page title at the top-left of the content column (above the account panel). */
+.settings-page-title {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 680;
+    letter-spacing: -0.01em;
+    color: var(--text);
+}
+
+.settings-bar-inner {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.settings-modal .modal-body {
+    padding: 0;
+    align-items: stretch;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+
+/* Settings is a two-column layout: a fixed left nav (General / Usage / API Keys)
+   + the account block, beside a scrolling content panel. */
+.settings-layout {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+}
+
+.settings-nav {
+    width: 232px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px 12px 14px;
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+}
+
+.settings-nav .settings-page-title {
+    padding: 6px 8px 12px;
+}
+
+.settings-nav-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.settings-nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 13px;
+    font-weight: 550;
+    text-align: left;
+    cursor: pointer;
+}
+
+.settings-nav-item:hover:not(.active) {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.settings-nav-item.active {
+    background: var(--surface-2);
+    color: var(--text);
+    font-weight: 640;
+}
+
+.settings-nav-glyph {
+    display: inline-flex;
+    color: var(--muted);
+}
+
+.settings-nav-item.active .settings-nav-glyph {
+    color: var(--text);
+}
+
+/* Account block pinned at the bottom of the nav. */
+.settings-nav-account {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 12px 10px 4px;
+    border-top: 1px solid var(--border);
+}
+
+.settings-account-btn {
+    margin-top: 8px;
+    align-self: flex-start;
+}
+
+/* The scrolling content panel. */
+.settings-panel {
+    flex: 1;
+    min-width: 0;
+    overflow-y: auto;
+    padding: 26px 28px 32px;
+}
+
+.settings-panel-inner {
+    width: 100%;
+    max-width: 640px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.settings-panel-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 660;
+    letter-spacing: -0.01em;
+    color: var(--text);
+}
+
+/* A second-level heading INSIDE one settings panel, for a panel that covers two
+   related-but-distinct things — the Launch tab documents the `chatoss launch`
+   command AND configures Launch mode, and without a rule between them the two
+   read as one undifferentiated list of fields. Sits above a hairline so the
+   break is visible without shouting. */
+.settings-panel-subtitle {
+    margin: 8px 0 0;
+    padding-top: 18px;
+    border-top: 1px solid var(--border);
+    font-size: 14px;
+    font-weight: 640;
+    letter-spacing: -0.005em;
+    color: var(--text);
+}
+
+/* The Launch tab's "Install chatoss command" action. It uses .modal-save for the
+   primary look (accent background + --accent-fg text, so it is correct in BOTH
+   themes); this only stops the flex row from stretching it full width. */
+.settings-install-btn {
+    flex: 0 0 auto;
+}
+
+/* Usage panel */
+.settings-usage-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+}
+
+.settings-usage-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.settings-usage-value {
+    font-size: 14px;
+    font-weight: 620;
+    color: var(--text);
+}
+
+.settings-usage-dim {
+    color: var(--muted);
+    font-weight: 500;
+}
+
+.settings-usage-bar {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    overflow: hidden;
+}
+
+.settings-usage-bar-fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--accent);
+    transition: width 0.2s ease;
+}
+
+.settings-usage-bar-fill.near {
+    background: var(--amber);
+}
+
+/* Diagnostics panel (postmortem cards 1 + 5): captured webview errors +
+   per-terminal-session stats. */
+.settings-diagnostics-actions {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.settings-diagnostics-heading {
+    margin: 18px 0 8px;
+    font-size: 13px;
+    font-weight: 640;
+    letter-spacing: -0.005em;
+    color: var(--text);
+}
+
+.settings-diagnostics-errors {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 260px;
+    overflow: auto;
+}
+
+.settings-diagnostics-error {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    padding: 8px 10px;
+}
+
+.settings-diagnostics-error summary {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    cursor: pointer;
+    list-style: none;
+}
+
+.settings-diagnostics-error summary::-webkit-details-marker {
+    display: none;
+}
+
+.settings-diagnostics-error-message {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    word-break: break-word;
+}
+
+.settings-diagnostics-error-meta {
+    flex: 0 0 auto;
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.settings-diagnostics-stack {
+    margin: 8px 0 0;
+    padding: 8px;
+    border-radius: 8px;
+    background: var(--surface-2);
+    font-size: 11px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--muted);
+    max-height: 160px;
+    overflow: auto;
+}
+
+.settings-diagnostics-sessions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.settings-diagnostics-session {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    padding: 10px 12px;
+}
+
+.settings-diagnostics-session-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 6px;
+}
+
+.settings-diagnostics-session-command {
+    font-size: 13px;
+    font-weight: 620;
+    color: var(--text);
+    word-break: break-word;
+}
+
+.settings-diagnostics-session-kind {
+    flex: 0 0 auto;
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.settings-diagnostics-session-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.settings-diagnostics-warn {
+    color: var(--amber);
+    font-weight: 620;
+}
+
+/* Locked state (free / signed-out) for the API Keys panel. */
+.settings-locked {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-start;
+    padding: 18px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+}
+
+.settings-locked p {
+    margin: 0;
+    font-size: 14px;
+    color: var(--text);
+}
+
+.settings-locked .modal-save {
+    margin-top: 6px;
+}
+
+/* API Keys panel — one card per provider. */
+.settings-apikeys-empty {
+    padding: 4px 0;
+}
+
+/* Inline link inside muted field-hint helper text (e.g. the Ollama download
+ * link in Local Servers). A borderless button styled as a link. */
+.settings-inline-link {
+    border: none;
+    background: transparent;
+    padding: 0;
+    color: var(--blue);
+    font: inherit;
+    cursor: pointer;
+}
+.settings-inline-link:hover {
+    text-decoration: underline;
+}
+
+.apikey-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+}
+
+.apikey-card-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.apikey-label-input {
+    margin-top: 0;
+    flex: 1;
+    font-weight: 600;
+}
+
+.apikey-remove {
+    flex-shrink: 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--danger);
+    padding: 7px 12px;
+    font-size: 12px;
+    font-weight: 550;
+    cursor: pointer;
+}
+
+.apikey-remove:hover {
+    background: var(--surface-2);
+}
+
+.apikey-field {
+    gap: 5px;
+}
+
+.apikey-secret-row,
+.apikey-model-add {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+}
+
+.apikey-secret-row .field-input,
+.apikey-model-add .field-input {
+    margin-top: 0;
+    flex: 1;
+}
+
+.apikey-reveal {
+    flex-shrink: 0;
+    align-self: stretch;
+}
+
+/* The optional context-window override is a short number — don't stretch it
+   across the whole card like the URL/key inputs. */
+.apikey-context-input {
+    max-width: 200px;
+}
+
+.apikey-models {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 2px 0;
+}
+
+.apikey-model-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 6px 4px 10px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 12px;
+}
+
+.apikey-model-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.apikey-model-remove:hover {
+    background: var(--border);
+    color: var(--text);
+}
+
+.settings-body-inner {
+    width: 100%;
+    max-width: 760px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+/* Account panel pinned to the very top of Settings — sign in / sign out. */
+.settings-account {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 14px 16px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+}
+
+.settings-account-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.settings-account-name {
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.modal-body {
+    padding: 18px;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.field-label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.field-hint {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.field-textarea,
+.field-input {
+    margin-top: 4px;
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--bg);
+    color: var(--text);
+    padding: 10px 12px;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.field-textarea {
+    resize: vertical;
+    min-height: 90px;
+    font-family: var(--sans);
+}
+
+/* Compact variant for the system-prompt textarea, whose default content is
+   ~2 lines now that the Markdown instruction moved to a backend-only suffix.
+   Lower min-height so it doesn't render ~6 lines tall for two lines of text. */
+.field-textarea--sm {
+    min-height: 56px;
+}
+
+.field-textarea-mono {
+    font-family: var(--mono);
+    font-size: 12px;
+}
+
+.field-input:focus,
+.field-textarea:focus {
+    outline: 0;
+    border-color: var(--border-strong);
+}
+
+.field-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.field-row > span:first-child {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.field-row-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 0 auto;
+}
+
+/* Settings → Agents → "Modes in the mode selector" (components/ModeVisibilityField.tsx). Theme tokens only. */
+.mode-check-list {
+    display: flex;
+    flex-direction: column;
+    margin-top: 4px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg);
+    overflow: hidden;
+}
+
+.mode-check-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 9px 12px;
+    border-top: 1px solid var(--border);
+    cursor: pointer;
+}
+
+.mode-check-row:first-child {
+    border-top: 0;
+}
+
+.mode-check-row:hover {
+    background: var(--surface-2);
+}
+
+.mode-check-row.locked {
+    cursor: default;
+}
+
+.mode-check-row input {
+    flex: 0 0 auto;
+    margin: 3px 0 0;
+    accent-color: var(--accent);
+}
+
+.mode-check-row.locked input {
+    opacity: 0.55;
+}
+
+.mode-check-main {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+
+.mode-check-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.mode-check-sub {
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.mode-check-tag {
+    padding: 1px 7px;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--text-2);
+}
+
+.mode-check-reset {
+    align-self: flex-start;
+    margin-top: 6px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--link);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.mode-check-reset:hover {
+    text-decoration: underline;
+}
+
+/* Settings → PR Review → default reviewers (components/PrReviewDefaultsField.tsx): up to three
+   cards side by side, like the setup in the chat. Theme tokens only. */
+.settings-prreview-cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 4px;
+}
+
+.settings-prreview-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding: 10px 11px 11px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg);
+}
+
+.settings-prreview-card.is-duplicate {
+    border-color: color-mix(in srgb, var(--amber) 60%, var(--border));
+}
+
+.settings-prreview-card-title {
+    color: var(--muted);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.settings-prreview-card-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    color: var(--text-2);
+    font-size: 11.5px;
+}
+
+.settings-prreview-card-field .field-input {
+    width: 100%;
+    min-width: 0;
+}
+
+.settings-prreview-dup {
+    color: var(--amber);
+    font-size: 11px;
+}
+
+@media (max-width: 720px) {
+    .settings-prreview-cards {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* Settings → PR Review → "PR Review rules" (components/PrReviewRulesField.tsx). Theme tokens only. */
+.rules-details {
+    margin-top: 4px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg);
+}
+
+.rules-details > summary {
+    padding: 9px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    cursor: pointer;
+    list-style: none;
+}
+
+.rules-details > summary::-webkit-details-marker {
+    display: none;
+}
+
+.rules-details > summary::before {
+    content: '▸';
+    display: inline-block;
+    margin-right: 8px;
+    color: var(--muted);
+    transition: transform 0.12s;
+}
+
+.rules-details[open] > summary::before {
+    transform: rotate(90deg);
+}
+
+.rules-list {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    margin: 0;
+    padding: 4px 14px 12px 34px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--text-2);
+}
+
+.rules-list strong {
+    color: var(--text);
+}
+
+.rules-badge {
+    display: inline-block;
+    padding: 0 7px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--muted);
+}
+
+.rules-badge.enforced {
+    border-color: var(--green);
+    color: var(--green);
+}
+
+.rules-badge.partial {
+    border-color: var(--amber);
+    color: var(--amber);
+}
+
+.rules-own {
+    margin-top: 12px;
+}
+
+.rules-count {
+    font-size: 11.5px;
+    text-align: right;
+    color: var(--muted);
+}
+
+.rules-count.over,
+.rules-over {
+    color: var(--danger);
+}
+
+.rules-count.over {
+    font-weight: 600;
+}
+
+.modal-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 14px 18px;
+    border-top: 1px solid var(--border);
+}
+
+.modal-footer-right {
+    display: flex;
+    gap: 8px;
+}
+
+.modal-reset {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+    padding: 8px;
+}
+
+.modal-reset:hover {
+    color: var(--text);
+}
+
+.modal-cancel {
+    height: 34px;
+    padding: 0 14px;
+    border: 1px solid var(--border-strong);
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text);
+    font-size: 13px;
+}
+
+.modal-cancel:hover {
+    background: var(--surface-2);
+}
+
+.modal-save {
+    height: 34px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 9px;
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.modal-save:hover {
+    opacity: 0.9;
+}
+
+.switch {
+    position: relative;
+    width: 42px;
+    height: 24px;
+    flex: 0 0 auto;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    background: var(--surface-2);
+    transition: background 140ms ease, border-color 140ms ease;
+}
+
+.switch-knob {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    background: var(--text-2);
+    transition: transform 140ms ease, background 140ms ease;
+}
+
+.switch.on {
+    background: var(--green);
+    border-color: var(--green);
+}
+
+.switch.on .switch-knob {
+    transform: translateX(18px);
+    background: #fff;
+}
+
+/* A Settings field whose control is unavailable in the current configuration
+   (e.g. the Launch model switches while a direct CLI is the default): dimmed
+   and inert, not hidden — hiding it would read as a bug, dimming says "not
+   available for this choice". */
+.field--unavailable {
+    opacity: 0.55;
+}
+
+.switch:disabled {
+    cursor: not-allowed;
+}
+
+/* -------------------------------------------------------- confirm dialog */
+
+.confirm-modal {
+    width: min(100%, 400px);
+}
+
+.confirm-body {
+    padding: 20px 20px 16px;
+}
+
+.confirm-body h2 {
+    margin: 0 0 8px;
+    font-size: 15px;
+    font-weight: 650;
+}
+
+.confirm-body p {
+    margin: 0;
+    color: var(--text-2);
+    font-size: 13px;
+    line-height: 1.55;
+}
+
+/* A dialog message with line breaks (the "ChatOSS reloaded this window" notice lists
+   what was interrupted) keeps them — pre-line collapses runs of spaces but honours \n.
+   Only messages that CONTAIN a newline get this class. */
+.confirm-body p.confirm-multiline {
+    white-space: pre-line;
+}
+
+/* The notice can list a dozen chats; keep the dialog on screen. */
+.confirm-modal .confirm-body {
+    max-height: min(70vh, 520px);
+    overflow-y: auto;
+}
+
+.confirm-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 0 20px 18px;
+}
+
+.modal-save.danger {
+    background: var(--danger);
+    color: #fff;
+}
+
+.modal-save.danger:hover {
+    opacity: 0.9;
+}
+
+.modal-save:disabled,
+.modal-cancel:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+/* ------------------------------------------------------- approval modal */
+
+.approval-modal {
+    width: min(100%, 460px);
+}
+
+.approval-body {
+    padding: 20px 20px 16px;
+}
+
+.approval-app-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.approval-app-icon {
+    color: var(--muted);
+    flex-shrink: 0;
+}
+
+.approval-app-name {
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--text);
+}
+
+.approval-capability {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 1px;
+}
+
+.approval-title {
+    margin: 0 0 12px;
+    font-size: 15px;
+    font-weight: 650;
+    line-height: 1.4;
+}
+
+.approval-why {
+    margin-bottom: 12px;
+}
+
+.approval-why-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.approval-why p {
+    margin: 4px 0 0;
+    color: var(--text-2);
+    font-size: 13px;
+    line-height: 1.55;
+}
+
+.approval-warning {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--amber, #f59e0b) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--amber, #f59e0b) 30%, transparent);
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-2);
+}
+
+/* Install-disclosure list — one row per requested capability, left-bordered by risk. */
+.approval-disclosure {
+    list-style: none;
+    margin: 0 0 12px;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 320px;
+    overflow-y: auto;
+}
+
+.approval-disclosure-row {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    border-left-width: 3px;
+    background: var(--surface-2, color-mix(in srgb, var(--text) 4%, transparent));
+}
+
+.approval-disclosure-row.is-low {
+    border-left-color: var(--border-strong);
+}
+.approval-disclosure-row.is-medium {
+    border-left-color: var(--amber);
+}
+.approval-disclosure-row.is-high {
+    border-left-color: var(--danger);
+}
+
+.approval-disclosure-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.approval-disclosure-detail {
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-2);
+}
+
+.approval-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 20px 18px;
+}
+
+.approval-allow-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.approval-allow-once {
+    padding: 7px 14px;
+    border: 1px solid var(--border-strong);
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 120ms;
+}
+
+.approval-allow-once:hover {
+    background: var(--surface-2);
+}
+
+/* ── App shell viewport ────────────────────────────────────────────────────────
+   The main content area; the two-finger swipe-to-switch track was removed, so
+   this is now a simple single-app viewport. */
+.app-shell-viewport {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+    background: var(--bg);
+}
+
+/* Inline validation error under a settings field (e.g. a Local Server whose
+   base URL isn't a private/localhost address). Readable in both themes. */
+.field-error {
+    color: #c0362c;
+}
+:root[data-theme="dark"] .field-error {
+    color: #ff8a80;
+}
+
+/* ── Zoom indicator (⌘+/⌘-/⌘0) ────────────────────────────────────────────────
+   A small pill in the bottom-right corner that shows the current zoom % while
+   the user is actively zooming, then fades out. It's pointer-events: none so it
+   never blocks clicks or obscures content. It sits at the app root (a sibling
+   of the viewport), so the native webview zoom scales it with everything else —
+   the number it shows is always the true on-screen zoom. */
+.zoom-indicator {
+    position: fixed;
+    right: 16px;
+    bottom: 84px; /* clear of the bottom dock */
+    /* Above section chrome (≤60) but below an open .aip app's overlay (100) and
+       modals (200), so it never floats over an app or a modal. */
+    z-index: 90;
+    pointer-events: none;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    color: var(--text);
+    background: var(--surface-2);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+    opacity: 0;
+    transform: translateY(4px) scale(0.96);
+    transition:
+        opacity 220ms ease,
+        transform 220ms ease;
+    user-select: none;
+}
+.zoom-indicator--visible {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+
+/* ------------------------------------------- .aip preview diagnostics strip */
+/* The error strip under a live-preview stage: the count of problems the running
+   app reported (console errors/warnings, uncaught errors, unhandled rejections,
+   failed resource loads, a blank render), collapsible to the messages.
+
+   Shared by BOTH preview surfaces — src/apps/CreatePreview.tsx (Create mode's
+   right column) and src/components/PreviewOverlay.tsx (window.chatoss.preview.
+   launch) — so it lives in the always-loaded host stylesheet rather than being
+   duplicated per component. The components render nothing when there are no
+   problems, so a clean app shows no strip at all.
+
+   🔴 This is the user's (and the Create agent's) ONLY window into a frame that
+   boots and then dies: before it existed, a modal-covered app and a
+   crashed-on-boot app looked identical. Treat it as a feature, not debug chrome. */
+.app-diagnostics {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 12px;
+}
+
+.app-diagnostics-summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border: 0;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: left;
+}
+
+.app-diagnostics-summary:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.app-diagnostics-dot {
+    flex: 0 0 auto;
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--danger);
+}
+
+/* Warnings only — the app runs, it just complained. */
+.app-diagnostics--warn .app-diagnostics-dot {
+    background: var(--amber);
+}
+
+.app-diagnostics-chevron {
+    margin-left: auto;
+    color: var(--faint);
+    font-size: 10px;
+}
+
+.app-diagnostics-list {
+    max-height: 168px;
+    margin: 0;
+    padding: 4px 0 6px;
+    overflow-y: auto;
+    border-top: 1px solid var(--border);
+    list-style: none;
+}
+
+.app-diagnostics-item {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 3px 10px;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.app-diagnostics-kind {
+    flex: 0 0 auto;
+    color: var(--danger);
+    font-weight: 650;
+    text-transform: uppercase;
+}
+
+.app-diagnostics-item--warn .app-diagnostics-kind {
+    color: var(--amber);
+}
+
+.app-diagnostics-item--blank .app-diagnostics-kind {
+    color: var(--purple);
+}
+
+.app-diagnostics-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--text-2);
+    word-break: break-word;
+}
+
+.app-diagnostics-count {
+    flex: 0 0 auto;
+    color: var(--faint);
+}
+
+/* ------------------------------------- Create-mode live preview: scroll fix */
+/* 🔴 `.create-preview-stage` (src/apps/apps.css) sets `overflow: auto` to reach
+   app content wider/taller than the pane — but `.create-preview-container` is
+   `position: absolute; inset: 0`, so it is sized to the stage's padding box and
+   can NEVER overflow it. The overflow was dead and wide/tall app content was
+   simply clipped. Taking the container out of absolute positioning and giving it
+   a minimum size makes the stage a real scroll container: at narrow pane widths
+   the frame keeps a usable viewport and the stage pans to it; when the pane is
+   wider, `width/height: 100%` wins and nothing scrolls.
+
+   It lives here (and not in apps.css) because apps.css is owned by the Create
+   app's own styling pass; the child-combinator selector is more specific than
+   the base rule, so this wins regardless of stylesheet order. */
+.create-preview-stage > .create-preview-container {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-width: 480px;
+    min-height: 360px;
+}

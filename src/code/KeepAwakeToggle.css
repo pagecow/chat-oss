@@ -1,0 +1,229 @@
+/* "Computer on during work" row — bottom of the Code sidebar's projects
+   section. See KeepAwakeToggle.tsx. Tokens only (var(--…)) so light and dark
+   both work with no per-theme block; the "on" track pairs var(--accent) with
+   var(--accent-fg) rather than a hardcoded #fff (that pairing has broken
+   buttons in this repo repeatedly — see AGENTS.md / the dark-mode memo). */
+
+.code-keepawake {
+    flex: 0 0 auto;
+    padding: 6px 8px 4px;
+    border-top: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+}
+
+.code-keepawake-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-2, #4d4d4d);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.code-keepawake-btn:hover {
+    background: var(--surface-2, rgba(0, 0, 0, 0.06));
+    color: var(--text, #1a1a1a);
+}
+
+.code-keepawake-btn:focus-visible {
+    outline: none;
+    border-color: var(--focus-border, rgba(0, 0, 0, 0.28));
+    box-shadow: 0 0 0 3px var(--focus-ring, rgba(0, 0, 0, 0.06));
+}
+
+/* The icon lights up whenever the assertion is held, in the colour of the REASON
+   — so it matches the dot beside the status line instead of contradicting it
+   (green for working, dimmed green while settling). A glance at the sidebar
+   answers "is my Mac staying awake, and why?". */
+.code-keepawake-btn[data-reason='working'] .code-keepawake-icon {
+    color: var(--green, #15a05a);
+}
+.code-keepawake-btn[data-reason='linger'] .code-keepawake-icon {
+    color: var(--green, #15a05a);
+    opacity: 0.5;
+}
+
+.code-keepawake-icon {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    color: var(--faint, #9b9b9b);
+    transition: color 120ms ease;
+}
+
+.code-keepawake-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.code-keepawake-label {
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--text, #1a1a1a);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* The EFFECTIVE state line. Colour follows the reason, not the switch. */
+.code-keepawake-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10.5px;
+    line-height: 1.2;
+    color: var(--muted, #767676);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.code-keepawake-dot {
+    flex: 0 0 auto;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px var(--faint, #9b9b9b);
+}
+
+/* Agents are working — the automatic hold. */
+.code-keepawake-status.is-working {
+    color: var(--green, #15a05a);
+}
+.code-keepawake-status.is-working .code-keepawake-dot {
+    background: var(--green, #15a05a);
+    box-shadow: 0 0 0 3px var(--green-glow, rgba(21, 160, 90, 0.35));
+}
+
+/* Post-work debounce — held, but on the way out. */
+.code-keepawake-status.is-linger {
+    color: var(--muted, #767676);
+}
+.code-keepawake-status.is-linger .code-keepawake-dot {
+    background: var(--green, #15a05a);
+    opacity: 0.45;
+    box-shadow: none;
+}
+
+/* Armed but idle: the toggle is on, nothing is running, sleep is allowed until
+   the next agent starts. Same hollow ring as idle, but the text keeps a faint
+   accent so "auto is armed" reads at a glance without claiming a hold. */
+.code-keepawake-status.is-armed {
+    color: var(--muted, #767676);
+}
+
+/* Toggle off — nothing will engage the assertion. Hollow ring, muted text. */
+.code-keepawake-status.is-idle .code-keepawake-dot {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px var(--faint, #9b9b9b);
+}
+
+/* The switch itself. Position = the toggle (armed / not armed). */
+.code-keepawake-track {
+    flex: 0 0 auto;
+    position: relative;
+    width: 28px;
+    height: 16px;
+    border-radius: 999px;
+    background: var(--surface-3, #e0e0e0);
+    box-shadow: inset 0 0 0 1px var(--border, rgba(0, 0, 0, 0.1));
+    transition: background 140ms ease;
+}
+
+.code-keepawake-knob {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    /* 🔴 var(--muted) is the one knob colour that reads on the OFF track in BOTH
+       themes (#767676 on #e0e0e0 light, #757575 on #2c2c2c dark). var(--bg) —
+       the obvious iOS-style white — collapses to a near-black circle on a
+       near-black track in dark mode. Verified via computed styles, not by eye. */
+    background: var(--muted, #767676);
+    transition: transform 140ms ease, background 140ms ease;
+}
+
+.code-keepawake-btn.is-pinned .code-keepawake-track {
+    background: var(--accent, #1a1a1a);
+    box-shadow: none;
+}
+
+.code-keepawake-btn.is-pinned .code-keepawake-knob {
+    /* var(--accent-fg), never #fff — in dark mode --accent is near-white and a
+       white knob would vanish. */
+    background: var(--accent-fg, #ffffff);
+    transform: translateX(12px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .code-keepawake-btn,
+    .code-keepawake-icon,
+    .code-keepawake-track,
+    .code-keepawake-knob {
+        transition: none;
+    }
+}
+
+/* ── The hover card ────────────────────────────────────────────────────────
+   Same pure-CSS `data-tooltip` technique as the dock's buttons
+   (components/AppDock.css), with three differences that matter here:
+     • `white-space: pre-line` so the newlines in the string really break
+       lines — this is a multi-paragraph explanation, not a one-word name;
+     • the string joins its paragraphs with '\n\n', so pre-line renders a BLANK
+       line between them — visible paragraph spacing (the owner asked for it;
+       single '\n's packed the card into one wall of text); and
+     • a real max-width, because nowrap on a 5-line description would run off
+       the side of the window.
+   Positioned ABOVE the row: the toggle sits at the very bottom of the sidebar,
+   so a tooltip below it would be clipped by the window edge. */
+.code-keepawake-btn {
+    position: relative;
+}
+
+.code-keepawake-btn::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 8px;
+    width: max-content;
+    max-width: 250px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong, #c8c8c8);
+    background: var(--elevated, #ffffff);
+    color: var(--text, #1a1a1a);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.45;
+    white-space: pre-line;
+    text-align: left;
+    box-shadow: var(--shadow, 0 6px 20px rgba(0, 0, 0, 0.18));
+    opacity: 0;
+    transform: translateY(2px);
+    pointer-events: none;
+    transition: opacity 120ms ease, transform 120ms ease;
+    /* Above the sidebar's own stacking (the sidebar floats over the chat). */
+    z-index: 40;
+}
+
+.code-keepawake-btn:hover::after,
+.code-keepawake-btn:focus-visible::after {
+    opacity: 1;
+    transform: translateY(0);
+}

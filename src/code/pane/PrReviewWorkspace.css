@@ -1,0 +1,839 @@
+/* Dedicated PR Review setup + parallel reviewer workspace. */
+.code-chat-welcome.code-prreview-setup-wrap {
+    height: auto;
+    min-height: 100%;
+    /* Near the top, not centred: centred, the card's lower half (the model pickers) sat
+       right above the composer, which is where their menus used to be cut off. */
+    justify-content: flex-start;
+    overflow: visible;
+    padding: clamp(18px, 6vh, 64px) 0 32px;
+}
+
+.code-prreview-setup {
+    width: min(100%, 620px);
+    /* The reviewer cards stack by the FORM's width (IDE view, a narrow pane), not the window's. */
+    container-type: inline-size;
+    container-name: prreview-setup;
+    padding: 26px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+    box-shadow: 0 18px 50px rgb(0 0 0 / 18%);
+    text-align: left;
+}
+
+/* Mid-conversation mode switch (switching a chat that already has messages to PR Review):
+   the setup container slots in above the composer, always on screen, instead of the
+   full-height blank-state welcome. Capped so it never squeezes the transcript away. */
+.code-prreview-setup-slot {
+    flex: none;
+    display: flex;
+    justify-content: center;
+    width: var(--code-content-w);
+    margin: 0 auto;
+    padding: 8px 0 10px;
+    min-height: 0;
+    max-height: min(62vh, 560px);
+    overflow-y: auto;
+}
+
+.code-prreview-kicker {
+    margin-bottom: 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.code-prreview-setup h1,
+.code-prreview-workspace-head h1 {
+    margin: 0;
+    color: var(--text);
+    font-size: 22px;
+    font-weight: 650;
+}
+
+.code-prreview-setup > p {
+    margin: 7px 0 22px;
+}
+
+.code-prreview-field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.code-prreview-field input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 11px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 9px;
+    outline: none;
+    background: var(--surface-2);
+    color: var(--text);
+    font: 13px/1.4 var(--mono);
+}
+
+.code-prreview-field input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.code-prreview-url-hint {
+    min-height: 15px;
+    margin-top: 6px;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.code-prreview-url-hint.is-ok {
+    color: var(--green);
+    font-family: var(--mono);
+}
+
+.code-prreview-model-heading {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 22px 0 9px;
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.code-prreview-model-heading small {
+    display: block;
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 400;
+}
+
+.code-prreview-add-model,
+.code-prreview-remove-model,
+.code-prreview-agent-head button {
+    border: 0;
+    background: transparent;
+    color: var(--accent);
+    cursor: pointer;
+    font: inherit;
+}
+
+/* Up to three reviewer CARDS side by side, in the order of the columns the review opens
+   into; the dashed "+ Add model" card takes the next slot. */
+.code-prreview-model-list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    overflow: visible;
+}
+
+.code-prreview-model-row {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    min-height: 116px;
+    box-sizing: border-box;
+    padding: 9px 10px 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    background: var(--surface-2);
+    overflow: visible;
+}
+
+.code-prreview-model-row-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 22px;
+}
+
+.code-prreview-model-row .model-selector {
+    min-width: 0;
+}
+
+.code-prreview-add-model {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 116px;
+    box-sizing: border-box;
+    padding: 10px;
+    border: 1px dashed var(--border-strong);
+    border-radius: 11px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.code-prreview-add-model:hover {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.code-prreview-effort-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 30px;
+    margin-top: auto;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+}
+
+.code-prreview-effort-label {
+    color: var(--muted);
+    font-size: 11px;
+}
+
+/* The trigger may use the whole column: the composer's 200px name cap is for a toolbar. */
+.code-prreview-model-row .model-trigger,
+.code-prreview-model-row .model-name-btn {
+    max-width: 100%;
+}
+
+.code-prreview-model-row .model-name-text {
+    max-width: none;
+}
+
+.code-prreview-model-row.is-duplicate {
+    border-color: color-mix(in srgb, var(--amber) 60%, var(--border));
+}
+
+.code-prreview-model-dup {
+    margin: -2px 0 0;
+    color: var(--amber);
+    font-size: 11px;
+    line-height: 1.35;
+}
+
+
+.code-prreview-model-number {
+    margin-right: auto;
+    color: var(--muted);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.code-prreview-remove-model {
+    padding: 0 3px;
+    color: var(--muted);
+    font-size: 17px;
+    line-height: 1;
+}
+
+.code-prreview-remove-model:hover {
+    color: var(--danger);
+}
+
+.code-prreview-setup-error {
+    margin-top: 12px;
+    padding: 8px 10px;
+    border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
+    border-radius: 7px;
+    color: var(--danger);
+    background: color-mix(in srgb, var(--danger) 8%, transparent);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.code-prreview-start {
+    width: 100%;
+    margin-top: 18px;
+    padding: 10px 16px;
+    border: 0;
+    border-radius: 9px;
+    background: var(--accent);
+    color: var(--accent-fg);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.code-prreview-start:hover {
+    filter: brightness(1.06);
+}
+
+.code-prreview-start:disabled {
+    cursor: default;
+    filter: none;
+    opacity: 0.5;
+}
+
+.code-prreview-start-count {
+    font-weight: 500;
+    opacity: 0.85;
+}
+
+.code-prreview-setup-note {
+    margin-top: 10px;
+    color: var(--muted);
+    font-size: 11px;
+    text-align: center;
+}
+
+/* One reviewer keeps the normal 760px chat column. Two or three reviewers — in the
+   first round or any follow-up — share the wider parallel-workspace cap. */
+.code-chat-messages.code-prreview-has-batch.code-prreview-parallel {
+    width: 100%;
+    max-width: 1220px;
+}
+
+.code-prreview-has-batch > .turn,
+.code-prreview-has-batch > .transcript-earlier,
+.code-prreview-followup-divider {
+    width: var(--code-content-w);
+    align-self: center;
+}
+
+.code-prreview-workspace {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 16px 0 4px;
+    /* Columns stack by the PANE's width (IDE view, a narrow window with the sidebar open),
+       not the window's — a window media query kept three 180px columns in a narrow pane. */
+    container-type: inline-size;
+    container-name: prreview;
+}
+
+.code-prreview-workspace-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 0 2px 14px;
+}
+
+.code-prreview-workspace-head h1 {
+    font-size: 18px;
+}
+
+.code-prreview-workspace-title {
+    min-width: 0;
+}
+
+.code-prreview-workspace-meta {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+}
+
+.code-prreview-workspace-head a {
+    display: block;
+    max-width: 680px;
+    margin-top: 5px;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.code-prreview-progress {
+    flex: none;
+    padding: 4px 9px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.code-prreview-progress .is-awaiting {
+    color: var(--amber);
+}
+
+.code-prreview-stop-all {
+    padding: 4px 9px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    font: inherit;
+    font-size: 11px;
+}
+
+.code-prreview-stop-all:hover {
+    border-color: color-mix(in srgb, var(--danger) 50%, var(--border));
+    color: var(--danger);
+}
+
+.code-prreview-synthesis {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px 2px 5px;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.code-prreview-synthesis.is-failed {
+    color: var(--amber);
+}
+
+.code-prreview-synthesis-retry {
+    padding: 4px 9px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--accent);
+    cursor: pointer;
+    font: inherit;
+}
+
+.code-prreview-synthesis-retry:hover {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.code-prreview-synthesis [role='alert'] {
+    flex-basis: 100%;
+    color: var(--danger);
+    text-align: center;
+}
+
+.code-prreview-agent-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    min-width: 0;
+}
+
+.code-prreview-agent-grid.cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.code-prreview-agent-grid.cols-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@container prreview (max-width: 760px) {
+    .code-prreview-agent-grid.cols-3 {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@container prreview (max-width: 560px) {
+    .code-prreview-agent-grid.cols-2 {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.code-prreview-agent {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    height: clamp(360px, 58vh, 660px);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    overflow: hidden;
+}
+
+/* A lane waiting on the user stands out in the row. */
+.code-prreview-agent.is-awaiting {
+    border-color: color-mix(in srgb, var(--amber) 60%, var(--border));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--amber) 30%, transparent);
+}
+
+.code-prreview-agent-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    min-height: 46px;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+}
+
+.code-prreview-agent-title {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: 7px;
+    margin-right: auto;
+}
+
+.code-prreview-agent-title strong {
+    overflow: hidden;
+    color: var(--text);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.code-prreview-agent-index {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    background: var(--surface-3);
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.code-prreview-agent-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--muted);
+    font-size: 10px;
+    white-space: nowrap;
+}
+
+.code-prreview-agent-status.is-running {
+    color: var(--accent);
+}
+
+.code-prreview-agent-status.is-awaiting {
+    color: var(--amber);
+}
+
+.code-prreview-agent-status.is-finished {
+    color: var(--green);
+}
+
+.code-prreview-agent-status.is-interrupted,
+.code-prreview-agent-status.is-stopped {
+    color: var(--amber);
+}
+
+.code-prreview-agent-status.is-load-failed,
+.code-prreview-agent-status.is-missing {
+    color: var(--danger);
+}
+
+.code-prreview-status-pulse {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    animation: code-prreview-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes code-prreview-pulse {
+    50% { opacity: 0.35; }
+}
+
+.code-prreview-agent-head button {
+    padding: 2px 0 2px 4px;
+    color: var(--muted);
+    font-size: 10px;
+}
+
+.code-prreview-agent-head button:hover {
+    color: var(--danger);
+}
+
+/* The thread scrolls inside this; the ↓ button floats over it (not inside the scroller,
+   so it never scrolls away). */
+.code-prreview-agent-thread-wrap {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.code-prreview-agent-thread {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 13px 11px 24px;
+}
+
+.code-prreview-agent-thread-content {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.code-prreview-agent-thread-wrap .scroll-to-bottom-btn {
+    right: 12px;
+    bottom: 12px;
+    width: 30px;
+    height: 30px;
+}
+
+.code-prreview-agent-thread .msg {
+    width: 100%;
+    min-width: 0;
+}
+
+.code-prreview-agent-thread .msg.user {
+    position: static;
+    z-index: auto;
+}
+
+.code-prreview-agent-thread .msg-body {
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.code-prreview-agent-thread .msg-role {
+    font-size: 10px;
+}
+
+.code-prreview-agent-thread .msg-actions {
+    opacity: 1;
+}
+
+.code-prreview-agent-thread .code-approval {
+    min-width: 0;
+    font-size: 11px;
+}
+
+.code-prreview-agent-thread .code-approval-head,
+.code-prreview-agent-thread .code-approval-actions {
+    flex-wrap: wrap;
+}
+
+.code-prreview-agent-thread .code-approval-actions .code-approval-btn.decline {
+    margin-left: 0;
+}
+
+.code-prreview-agent-empty {
+    margin: auto;
+    padding: 24px 12px;
+    color: var(--muted);
+    font-size: 12px;
+    text-align: center;
+}
+
+.code-prreview-agent-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 8px 10px;
+    border-top: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.code-prreview-agent-foot > span:first-child {
+    flex: 1;
+    min-width: 0;
+}
+
+.code-prreview-agent-action {
+    padding: 5px 11px;
+    border: 0;
+    border-radius: 7px;
+    background: var(--accent);
+    color: var(--accent-fg);
+    cursor: pointer;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 650;
+}
+
+.code-prreview-agent-action:hover {
+    filter: brightness(1.06);
+}
+
+.code-prreview-agent-action-error {
+    flex-basis: 100%;
+    color: var(--danger);
+}
+
+.code-prreview-followup-divider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 8px 0 2px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.code-prreview-followup-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+}
+
+@media (max-width: 760px) {
+    .code-prreview-setup {
+        padding: 20px 16px;
+    }
+
+}
+
+/* Stacked columns are shorter, so all of them fit in a scroll or two. */
+@container prreview (max-width: 760px) {
+    .code-prreview-agent-grid.cols-3 .code-prreview-agent,
+    .code-prreview-agent-grid.cols-1 .code-prreview-agent {
+        height: min(62vh, 540px);
+    }
+}
+
+@container prreview (max-width: 560px) {
+    .code-prreview-agent-grid.cols-2 .code-prreview-agent {
+        height: min(62vh, 540px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .code-prreview-status-pulse {
+        animation: none;
+    }
+}
+
+/* ── Reasoning effort per reviewer ────────────────────────────────────────── */
+.code-prreview-effort {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+
+.code-prreview-effort .effort-btn {
+    height: 26px;
+}
+
+/* A model with no effort setting (or no model yet). */
+.code-prreview-effort-none {
+    padding: 0 6px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+/* A narrow setup stacks the cards: they keep their contents, in one column. */
+@container prreview-setup (max-width: 520px) {
+    .code-prreview-model-list {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .code-prreview-model-row,
+    .code-prreview-add-model {
+        min-height: 0;
+    }
+}
+
+.code-prreview-agent-effort {
+    flex: none;
+    padding: 1px 7px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--text-2);
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+
+/* ── Follow-up rounds ─────────────────────────────────────────────────────── */
+.code-prreview-workspace.is-follow-up {
+    margin-top: 4px;
+}
+
+.code-prreview-round-focus {
+    display: -webkit-box;
+    max-width: 760px;
+    margin: 7px 0 0;
+    overflow: hidden;
+    color: var(--text-2);
+    font-size: 12px;
+    line-height: 1.45;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.code-prreview-round-focus span {
+    margin-right: 5px;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+/* The box offer_follow_up_review paints under the agent's message. */
+.code-prreview-setup.code-prreview-followup-box {
+    align-self: center;
+    margin: 4px 0 18px;
+    box-shadow: 0 10px 30px rgb(0 0 0 / 10%);
+}
+
+.code-prreview-followup-box h2 {
+    margin: 0;
+    color: var(--text);
+    font-size: 18px;
+    font-weight: 650;
+}
+
+.code-prreview-followup-box > p {
+    margin: 6px 0 0;
+    color: var(--text-2);
+    font-size: 13px;
+}
+
+.code-prreview-focus {
+    margin-top: 18px;
+}
+
+.code-prreview-focus small {
+    margin-left: 4px;
+    color: var(--muted);
+    font-weight: 400;
+}
+
+.code-prreview-focus textarea {
+    width: 100%;
+    min-height: 64px;
+    max-height: 220px;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 9px;
+    outline: none;
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.45;
+    resize: vertical;
+}
+
+.code-prreview-focus textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.code-prreview-followup-stale {
+    width: var(--code-content-w);
+    max-width: 100%;
+    align-self: center;
+    box-sizing: border-box;
+    margin: 2px 0 14px;
+    padding: 9px 12px;
+    border: 1px dashed var(--border);
+    border-radius: 9px;
+    color: var(--muted);
+    font-size: 12px;
+}

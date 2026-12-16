@@ -1,0 +1,274 @@
+/* ============================================================ App dock
+   A transparent bottom track that holds a centered floating pill. The track is
+   clear so the bottom edge of the window shows through; a curved line runs above
+   the pill and wraps around its left/right top corners so the dock looks like a
+   tray tucked just beneath the main content area. The pill opens/closes with the
+   left sidebar.
+
+   See AppDock.tsx for the cluster layout. */
+
+.app-dock {
+    position: relative;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    height: 68px;
+    padding: 0;
+    background: transparent;
+    overflow: visible;
+    transition: height 200ms ease, opacity 150ms ease;
+}
+
+.app-dock--open {
+    padding-top: 12px;
+}
+
+.app-dock--closed {
+    height: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* The visible pill: shrink-to-fit content, centered, sitting flush against the
+   bottom of the window. Rounded top corners and a thin hairline border give it a
+   contained, button-like appearance without a heavy outline. */
+.app-dock-surface {
+    position: relative;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    height: 52px;
+    max-width: calc(100vw - 32px);
+    margin: 0 16px;
+    padding: 0 14px;
+    background: var(--surface-2);
+    border-radius: 16px 16px 0 0;
+    border: 1px solid var(--border);
+    border-bottom: 0;
+}
+
+/* When the dock is closed, hide the surface entirely. */
+.app-dock--closed .app-dock-surface {
+    display: none;
+}
+
+/* Rides with the sidebar: collapse to nothing (giving the height back to the
+   shell above) when the sidebar is closed. Zero the float margins too so no
+   ghost gap lingers while collapsed. */
+.app-dock--closed {
+    height: 0;
+    margin: 0 16px;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.app-dock-left {
+    display: flex;
+    align-items: center;
+    /* Rigid on purpose: the clusters must NOT flex-shrink into visual overlap.
+       When the window is too narrow the surface's content genuinely overflows,
+       scrollWidth grows past the window, and AppDock's measurement flips the
+       dock into compact (icons-only) mode. */
+    flex: 0 0 auto;
+}
+
+.app-dock-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 0 0 auto;
+}
+
+.app-dock-divider {
+    width: 2px;
+    height: 24px;
+    background: var(--border);
+    flex: 0 0 auto;
+    margin: 0 2px;
+}
+
+/* The section switcher is now individual pills; the wrapper just sizes to their
+   content (no fixed width) and carries the update-nudge shove. */
+.app-dock-apps {
+    width: auto;
+    flex: 0 0 auto;
+    transition: transform 260ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* A small deliberate shove to the right while an update is pending — on top of
+   the room the Update button's slide-in already takes. */
+.app-dock-apps--nudged {
+    transform: translateX(6px);
+}
+
+/* Update button: slides in from 0 width to the LEFT of the apps, pushing them
+   over. Collapses back (max-width → 0) once dismissed. */
+.app-dock-update {
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    max-width: 0;
+    margin-right: 0;
+    opacity: 0;
+    transition: max-width 300ms cubic-bezier(0.32, 0.72, 0, 1), opacity 200ms ease,
+        margin-right 300ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.app-dock-update--show {
+    /* Wide enough for the longest label ("Downloading…"/"Restarting…") + ring. */
+    max-width: 200px;
+    margin-right: 12px;
+    opacity: 1;
+}
+
+.app-dock-update-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 34px;
+    padding: 0 14px;
+    white-space: nowrap;
+    border: 0;
+    border-radius: 9px;
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-size: 13px;
+    font-weight: 600;
+    transition: opacity 130ms ease, background 140ms ease;
+}
+
+.app-dock-update-btn:hover {
+    opacity: 0.9;
+}
+
+/* While downloading/installing the button is a live status readout, not a
+   target — dim the hover and show it's working, but keep it non-interactive. */
+.app-dock-update-btn--busy {
+    cursor: default;
+    opacity: 1;
+}
+.app-dock-update-btn--busy:hover {
+    opacity: 1;
+}
+
+/* A failed update turns the pill into a quiet "retry" affordance. */
+.app-dock-update-btn--error {
+    background: var(--danger, #c0392b);
+}
+
+/* Download progress ring inside the Update button. currentColor = the button
+   foreground (accent-fg), so the arc reads on the accent fill. */
+.update-ring {
+    flex: 0 0 auto;
+    display: block;
+}
+.update-ring--spin {
+    animation: update-ring-spin 0.9s linear infinite;
+}
+@keyframes update-ring-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Sign-in pill on the right. Quiet outline button so it doesn't shout next to
+   the gear, but still clearly actionable. */
+.dock-signin-btn {
+    height: 34px;
+    padding: 0 16px;
+    border: 1px solid var(--border-strong);
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    transition: background 140ms ease, border-color 140ms ease;
+}
+
+.dock-signin-btn:hover {
+    background: var(--surface-2);
+    border-color: var(--text-2);
+}
+
+/* Settings gear: a bare icon on the dock (no bordered box), a touch larger than
+   the old .icon-button so it reads on its own. */
+.dock-settings-btn {
+    position: relative;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    background: transparent;
+    color: var(--text-2);
+    transition: color 140ms ease;
+}
+
+.dock-settings-btn:hover {
+    color: var(--text);
+}
+
+/* ── Utility apps (right side of the divider: Connect, Docs) ────────────────
+   Pinned, icon-only, gear-styled. The name appears in a hover tooltip. */
+.dock-utility-btn {
+    position: relative;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text-2);
+    cursor: pointer;
+    transition: color 140ms ease, background 140ms ease;
+}
+.dock-utility-btn:hover {
+    color: var(--text);
+    background: var(--surface-2);
+}
+.dock-utility-btn.active {
+    color: var(--text);
+    background: var(--surface-3);
+}
+.dock-utility-btn svg {
+    width: 17px;
+    height: 17px;
+}
+
+/* Hover tooltip: the app name floats above the icon. Pure CSS (data-tooltip),
+   pointer-events none so it never traps the cursor. */
+.dock-utility-btn::after,
+.dock-settings-btn::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%) translateY(2px);
+    padding: 4px 9px;
+    border-radius: 7px;
+    border: 1px solid var(--border-strong);
+    background: var(--elevated);
+    color: var(--text);
+    font-size: 11.5px;
+    font-weight: 550;
+    line-height: 1;
+    white-space: nowrap;
+    box-shadow: var(--shadow);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 120ms ease, transform 120ms ease;
+    z-index: 30;
+}
+.dock-utility-btn:hover::after,
+.dock-utility-btn:focus-visible::after,
+.dock-settings-btn:hover::after,
+.dock-settings-btn:focus-visible::after {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+}

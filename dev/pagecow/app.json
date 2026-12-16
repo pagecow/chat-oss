@@ -1,0 +1,21 @@
+{
+    "id": "com.example.pagecow",
+    "name": "PageCOW",
+    "version": "1.0.0",
+    "description": "A tabbed web browser built on ChatOSS embedded web views — real in-app tabs, a URL bar, back/forward/reload, and live page events. Navigation is restricted to its allowlist, enforced by the OS.",
+    "entry": "index.html",
+    "icon": "icon.svg",
+    "capabilities": ["webview"],
+    "webviewAllowlist": [
+        "wikipedia.org",
+        "duckduckgo.com",
+        "news.ycombinator.com",
+        "github.com",
+        "mozilla.org",
+        "example.com"
+    ],
+    "dataStoreRequests": [],
+    "toolsStoreRequests": [],
+    "scopedDataKeys": [],
+    "scopedTools": []
+}

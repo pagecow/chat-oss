@@ -1,0 +1,142 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  # Manual re-run lever: rebuild the Windows/Linux assets of an EXISTING
+  # release from whatever ref the dispatch runs on (pick it in the Run
+  # workflow dropdown; use main). Added 2026-07-17 after the cloudless-v0.5.3
+  # incident — the tag's code needed a fix and a published tag shouldn't be
+  # force-moved just to re-run CI. Delete the stale Win/Linux assets from the
+  # release first so the re-upload can't collide.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to (re)build assets for (e.g. v0.5.3)"
+        required: true
+        type: string
+
+jobs:
+  # 🔴 The built-bundle smoke test (postmortem card 4): build → preview →
+  # replay the committed CLI boot-stream fixtures through the REAL minified,
+  # ES-lowered bundle in a headless browser, failing on any window error or
+  # missing paint. This is the exact test that would have caught the
+  # opencode-terminal-freeze DECRQM write-queue wedge before any user saw it
+  # (see docs/prod-parity-harness.md + docs/opencode-terminal-freeze-
+  # postmortem.md). Live-CLI capture stays OUT of CI (needs auth, versions
+  # drift) — CI replays the committed fixtures only.
+  prod-parity:
+    runs-on: ubuntu-latest
+    # A hung Playwright/preview must never hold the release open for GitHub's
+    # 6-hour default — the harness itself finishes in a few minutes.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Built-bundle smoke test (prod-parity harness)
+        run: node scripts/prod-parity-repro.mjs
+
+  release:
+    # The smoke test gates the release: no installer ships if the built bundle
+    # fails to paint or throws.
+    needs: prod-parity
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # macOS is built and signed/notarized locally on a developer machine,
+          # then attached to the release via `gh release create` / `gh release upload`.
+          # GitHub-hosted runners do not have access to the Developer ID Application
+          # certificate or the Apple ID credentials required for notarization, so
+          # publishing an unsigned/unnotarized macOS DMG here would trigger Gatekeeper.
+          # Only Windows and Linux are built in CI.
+          - platform: ubuntu-22.04
+            args: ''
+          - platform: windows-latest
+            args: ''
+
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          # A universal binary needs both arch targets so cargo can lipo them together.
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - name: Cache Rust build
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend dependencies
+        run: npm install
+
+      - name: Build and release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Updater signing. tauri.conf.json sets bundle.createUpdaterArtifacts +
+          # plugins.updater.pubkey, so the build produces the updater artifacts
+          # (NSIS .exe on Windows, .AppImage on Linux) AND a detached minisign
+          # .sig for each, signed with this private key. publish-releases.yml
+          # reads those .sig files to build updater.json. Owner must add these
+          # secrets (see RELEASE.md): TAURI_SIGNING_PRIVATE_KEY = contents of the
+          # ~/.tauri/chatoss-updater.key file; the password is empty.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          # On a dispatch re-run, inputs.tag targets the existing release;
+          # on a tag push, inputs.tag is empty and ref_name is the tag.
+          tagName: ${{ inputs.tag || github.ref_name }}
+          releaseName: 'ChatOSS ${{ inputs.tag || github.ref_name }}'
+          releaseBody: |
+            Download the installer for your platform below.
+
+            **macOS:** download the signed + notarized universal `ChatOSS_<version>_universal.dmg` — one build that runs natively on both Apple Silicon and Intel Macs — built and uploaded from a developer machine with the Apple Developer ID certificate.
+            **Windows:** ChatOSS_*_x64-setup.exe
+            **Linux:** ChatOSS_*_amd64.AppImage or .deb
+          includeDebugSymbols: false
+          # DRAFT on purpose: CI attaches Windows + Linux assets here, but macOS
+          # is built/signed/notarized LOCALLY and uploaded via `gh release upload`
+          # (GitHub-hosted runners can't access the Apple Developer ID cert or
+          # notarization creds). Keep this draft until the macOS DMG is attached,
+          # THEN publish the release from the GitHub UI (or `gh release edit
+          # --draft=false`). Publishing is what fires publish-releases.yml, which
+          # mirrors ALL assets to the public channel — so publishing only after
+          # Mac is up means the public release ships Mac + Windows + Linux
+          # together. Publishing early would mirror a Mac-less release.
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}

@@ -1,0 +1,2692 @@
+/* ============================================================ Models section
+   Laid out like the Kanban section — three columns:
+       [ your models (sidebar) | Model scout (AI chat) | discovery (main) ]
+   The sidebar is the picker (selector-popup-style rows); the chat pane reuses
+   the global chat primitives (.composer, .msg, .thinking, .ctxpop, .reasoning-*)
+   like KanbanChatPane; the main column is the ollama.com-style browse surface
+   with search + filters in ITS header. */
+
+/* In Models mode the app-shell is a single cell the models-shell fills with its
+   own grid. The explicit row track is REQUIRED (WKWebView is strict): without it
+   the shell's implicit row grows to content height and the main column stops
+   scrolling / slides under the bottom dock — same gotcha as Kanban/Code. */
+.app-shell.app-shell--models {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+}
+
+.models-shell {
+    position: relative;
+    height: 100%;
+    min-width: 0;
+    display: grid;
+    /* Sidebar is fixed (must match SIDEBAR_WIDTH in ModelsSection.tsx — the
+       resize math offsets the pointer by it); the chat pane is user-resizable
+       (--models-chat-pane-w, set inline); the main column takes the rest. */
+    --models-side-w: 280px;
+    --models-chat-w: var(--models-chat-pane-w, 460px);
+    grid-template-columns: var(--models-side-w) var(--models-chat-w) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    background: var(--bg);
+}
+
+.models-shell--collapsed {
+    --models-side-w: 0px;
+}
+.models-shell--collapsed .models-sidebar {
+    opacity: 0;
+    pointer-events: none;
+    overflow: hidden;
+    padding: 0;
+    border-right: none;
+}
+
+.models-shell--chat-collapsed {
+    --models-chat-w: 0px;
+}
+.models-shell--chat-collapsed .models-chat-pane {
+    opacity: 0;
+    pointer-events: none;
+    overflow: hidden;
+    padding: 0;
+}
+.models-shell--chat-collapsed .models-pane-resize {
+    display: none;
+}
+
+/* While dragging the resize handle, suspend transitions so the pane tracks the
+   pointer 1:1. */
+.models-shell--resizing .models-chat-pane,
+.models-shell--resizing .models-sidebar {
+    transition: none;
+}
+
+/* ── Column 1: the picker sidebar ─────────────────────────────────────────── */
+.models-sidebar {
+    grid-column: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--border);
+    background: var(--bg-sidebar);
+    /* Clear the traffic lights + window-controls row at the top. */
+    padding: 48px 12px 14px;
+}
+
+.models-side-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 1.02rem;
+    font-weight: 650;
+    color: var(--text);
+    padding: 0 6px;
+    letter-spacing: -0.01em;
+}
+.models-side-count {
+    font-size: 0.7rem;
+    font-weight: 500;
+    color: var(--muted);
+    background: var(--surface-2);
+    border-radius: 999px;
+    padding: 1px 7px;
+}
+.models-side-sub {
+    margin: 4px 0 10px;
+    padding: 0 6px;
+    font-size: 0.75rem;
+    line-height: 1.45;
+    color: var(--muted);
+}
+
+.models-side-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 2px 0;
+}
+
+.models-side-group {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+.models-side-head {
+    font-size: 0.66rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    padding: 0 6px 5px;
+}
+
+/* A picker row — mirrors the model-selector popup rows: check column, name
+   (mono, like the picker), meta line. The whole row is the "Use" action. */
+.models-side-rowwrap {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+}
+.models-side-rowwrap > .models-side-row {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.models-side-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    width: 100%;
+    padding: 7px 6px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.models-side-row:hover {
+    background: var(--surface-2);
+}
+.models-side-row.is-active {
+    background: var(--surface-2);
+}
+.models-side-check {
+    flex: none;
+    width: 14px;
+    padding-top: 2px;
+    color: var(--green);
+    display: inline-flex;
+}
+.models-side-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.models-side-name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    font-weight: 550;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.models-side-glyph {
+    display: inline-flex;
+    flex: none;
+    color: var(--muted);
+}
+.models-side-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    font-size: 0.7rem;
+    color: var(--muted);
+}
+.models-side-meta .mcap {
+    font-size: 0.62rem;
+    padding: 2px 6px;
+}
+
+/* Hover-revealed remove (un-save) on saved-cloud rows. */
+.models-side-remove {
+    flex: none;
+    align-self: center;
+    width: 20px;
+    height: 20px;
+    margin-left: 2px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.95rem;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0;
+}
+.models-side-rowwrap:hover .models-side-remove {
+    opacity: 1;
+}
+.models-side-remove:hover {
+    background: var(--surface-2);
+    color: var(--danger);
+}
+/* The local-row ✕ uninstalls the model from disk (destructive), unlike the
+   cloud ✕ which only un-saves. A red tint on hover makes that clear so a user
+   isn't surprised by the "removes the downloaded weights" confirm. */
+.models-side-remove--danger:hover {
+    background: color-mix(in srgb, var(--danger) 16%, transparent);
+    color: var(--danger);
+}
+
+.models-side-empty {
+    margin: 4px 2px;
+    padding: 12px;
+    border: 1px dashed var(--border-strong);
+    border-radius: 10px;
+    color: var(--muted);
+    font-size: 0.78rem;
+    line-height: 1.5;
+}
+
+.models-side-hint {
+    margin: 10px 6px 0;
+    font-size: 0.72rem;
+    line-height: 1.5;
+    color: var(--muted);
+}
+
+/* Editable "Your API Key Models" group: per-provider block with a sub-label
+   (shown only when there's more than one provider) + a compact add-a-model row. */
+.models-side-provider {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+.models-side-provider + .models-side-provider {
+    margin-top: 8px;
+}
+.models-side-subhead {
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    font-weight: 550;
+    color: var(--faint);
+    padding: 2px 6px 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.models-side-add {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 6px 2px;
+}
+.models-side-add-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-family: var(--mono);
+    font-size: 0.74rem;
+    outline: none;
+}
+.models-side-add-input:focus {
+    border-color: var(--focus-border);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+}
+.models-side-add-btn {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--text-2);
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+}
+.models-side-add-btn:hover:not(:disabled) {
+    background: var(--surface-2);
+    color: var(--text);
+}
+.models-side-add-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+/* ── Column 2: the Model-scout chat pane ──────────────────────────────────── */
+.models-chat-pane {
+    grid-column: 2;
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    /* Let the composer's model/reasoning popovers open out of the pane without
+       being clipped; lift above the main column (same as the Kanban pane). */
+    overflow: visible;
+    z-index: 6;
+    padding: 0 16px 12px;
+    background: var(--bg);
+}
+.models-chat-pane::after {
+    content: "";
+    position: absolute;
+    top: 14px;
+    bottom: 14px;
+    right: 0;
+    width: 1px;
+    background: var(--border);
+}
+
+/* Draggable strip across the top; also hosts History / New / Copy. */
+.models-chat-titlebar {
+    flex: 0 0 auto;
+    height: 38px;
+    margin: 0 -16px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-right: 12px;
+}
+.models-titlebar-drag {
+    flex: 1 1 auto;
+    align-self: stretch;
+    min-width: 0;
+}
+/* With the sidebar hidden the chat pane becomes leftmost — clear the traffic
+   lights + floating toggles (wider in the packaged app). */
+.models-shell--collapsed .models-chat-titlebar {
+    padding-left: 88px;
+}
+/* Traffic-light clearance — macOS only (no lights on Windows/Linux). */
+.tauri.platform-macos .models-shell--collapsed .models-chat-titlebar {
+    padding-left: 168px;
+}
+
+/* Chat history popover (titlebar). */
+.models-chat-history {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+.models-history-popover {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    width: 280px;
+    max-height: 50vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 5px;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    background: var(--elevated);
+    box-shadow: var(--shadow);
+    z-index: 40;
+    animation: popover-in 120ms ease;
+}
+.models-history-empty {
+    padding: 10px;
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+.models-history-row {
+    display: flex;
+    align-items: center;
+    border-radius: 8px;
+}
+.models-history-row:hover,
+.models-history-row.active {
+    background: var(--surface-2);
+}
+.models-history-open {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 8px;
+    border: none;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 0.8rem;
+    text-align: left;
+    cursor: pointer;
+}
+.models-history-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.models-history-time {
+    flex: none;
+    font-size: 0.7rem;
+    color: var(--faint);
+}
+.models-history-dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+}
+.models-history-dot.is-running {
+    background: var(--blue);
+}
+.models-history-dot.is-awaiting {
+    background: var(--amber);
+}
+.models-history-dot.is-unread {
+    background: var(--green);
+}
+.models-history-delete {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    margin-right: 4px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    opacity: 0;
+}
+.models-history-row:hover .models-history-delete {
+    opacity: 1;
+}
+.models-history-delete:hover {
+    color: var(--danger);
+    background: var(--surface-3);
+}
+
+/* Transcript */
+.models-chat-thread {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 4px 0 8px;
+}
+.models-chat-messages {
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 8px 4px;
+}
+.models-chat-thread .msg-body {
+    font-size: 14px;
+    line-height: 1.62;
+}
+.models-chat-thread .msg-body pre {
+    max-width: 100%;
+    overflow: auto;
+}
+
+.models-chat-bubble {
+    cursor: pointer;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-size: 14px;
+    line-height: 1.5;
+    transition: border-color 130ms ease, box-shadow 130ms ease;
+}
+.models-chat-bubble:hover {
+    border-color: var(--border-strong);
+}
+.models-chat-bubble:focus-visible {
+    outline: 0;
+    border-color: var(--focus-border);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.models-chat-edit {
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding: 8px;
+    border-radius: 14px;
+}
+
+.models-chat-welcome {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 8px;
+    padding: 24px 16px;
+}
+.models-chat-welcome h1 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--text);
+}
+.models-chat-welcome p {
+    margin: 0;
+    max-width: 340px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.55;
+}
+.models-chat-starters {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 10px;
+    width: 100%;
+    max-width: 340px;
+}
+.models-chat-starter {
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--text-2);
+    font: inherit;
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease;
+}
+.models-chat-starter:hover {
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+    color: var(--text);
+}
+
+/* Composer (global .composer supplies the shell). */
+.models-chat-composer {
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 8px;
+    border-radius: 14px;
+}
+.models-chat-composer .composer-input,
+.models-chat-edit .composer-input {
+    font-size: 14px;
+    max-height: 200px;
+}
+.models-chat-composer .composer-row,
+.models-chat-edit .composer-row {
+    gap: 8px;
+}
+.models-chat-composer .composer-controls,
+.models-chat-composer .composer-actions,
+.models-chat-edit .composer-controls,
+.models-chat-edit .composer-actions {
+    gap: 6px;
+}
+.models-chat-composer .model-name-text,
+.models-chat-edit .model-name-text {
+    max-width: 110px;
+}
+.models-chat-composer .reasoning-pill {
+    gap: 5px;
+    padding: 0 9px;
+    font-size: 11.5px;
+}
+
+/* Cap the model popover to the pane's (variable) width so it stays inside the
+   pane (same rationale as the Kanban pane's cap). */
+.models-chat-pane .model-popover {
+    width: 360px;
+    max-width: calc(var(--models-chat-pane-w, 360px) - 24px);
+}
+.models-chat-pane .model-popover-param {
+    width: 300px;
+}
+.models-chat-pane .model-list {
+    max-height: 38vh;
+}
+
+/* Footer: capability note (left) ⟷ token gauge (right). */
+.models-chat-hint {
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 4px 0;
+    color: var(--muted);
+    font-size: 11px;
+}
+.models-chat-hint .composer-hint__tokens {
+    font-family: var(--mono);
+}
+.models-chat-hint-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The resize handle between the chat pane and the main column. */
+.models-pane-resize {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--models-side-w) + var(--models-chat-pane-w, 460px));
+    width: 10px;
+    transform: translateX(-5px);
+    z-index: 9;
+    cursor: col-resize;
+}
+.models-pane-resize::after {
+    content: "";
+    position: absolute;
+    top: 14px;
+    bottom: 14px;
+    left: 4px;
+    width: 2px;
+    border-radius: 2px;
+    background: transparent;
+    transition: background 120ms ease;
+}
+.models-pane-resize:hover::after,
+.models-pane-resize.dragging::after {
+    background: var(--border-strong);
+}
+
+/* ── Column 3: the discovery main column ──────────────────────────────────── */
+/* A non-scrolling flex column: a top window-drag strip, then a content row
+   holding the filters sidebar + the scrolling results/detail pane.
+   min-height:0 lets the body actually scroll inside the bounded grid row
+   (WKWebView is strict about this — same gotcha as the shell row track). */
+.models-main {
+    grid-column: 3;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+/* Transparent, non-scrolling window-drag strip pinned at the top of the main
+   column so the top edge always moves the window (the body scrolls BELOW it, so
+   no content ever sits under it to eat clicks). ~40px = the traffic-lights row,
+   matching the topbars in Chat/Kanban/Code. */
+.models-titlebar {
+    flex: none;
+    height: 40px;
+}
+/* The content row: [filters sidebar | results/detail]. The filters sidebar is a
+   fixed-ish width (collapses to nothing while the main shell sidebar is
+   collapsed so the discovery list gets room); the results pane takes the rest. */
+.models-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: row;
+    min-width: 0;
+}
+.models-main-body {
+    order: 1;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 8px clamp(18px, 2.6vw, 40px) 56px;
+    container-type: inline-size;
+}
+
+.models-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 18px;
+    margin-bottom: 18px;
+}
+.models-header-copy {
+    min-width: 0;
+}
+.models-header h1 {
+    margin: 0 0 4px;
+    font-size: 1.55rem;
+    font-weight: 680;
+    letter-spacing: -0.025em;
+    color: var(--text);
+}
+.models-header p {
+    margin: 0;
+    font-size: 0.86rem;
+    line-height: 1.5;
+    color: var(--muted);
+    max-width: 66ch;
+}
+.models-header .models-tabs {
+    flex: none;
+}
+
+/* ── Toolbar: search + view tabs + facet chips (moved from the old nav) ───── */
+/* Sticky so the search box + tabs + facets (and category pills) stay visible
+   while scrolling through the catalog — the filters don't scroll out of reach. */
+.models-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 18px;
+    max-width: none;
+    padding: 10px 0;
+    background: var(--bg);
+}
+.models-toolbar-row {
+    display: flex;
+    align-items: center;
+    /* Wrap so the Source tabs drop below the search box when the content pane is
+       narrow (both sidebars + chat pane open on a small window) instead of
+       overflowing it with a horizontal scrollbar. */
+    flex-wrap: wrap;
+    gap: 10px;
+    min-width: 0;
+}
+.models-toolbar-search {
+    flex: 1 1 200px;
+    min-width: 140px;
+    box-sizing: border-box;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.85rem;
+    outline: none;
+}
+.models-toolbar-search:focus {
+    border-color: var(--focus-border);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+}
+.models-tabs {
+    flex: 0 1 auto;
+    display: flex;
+    align-items: center;
+    /* Wrap the source tabs onto a second row rather than overflow the pane when
+       the content column is very narrow (chat pane + both sidebars open). */
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-2);
+}
+.models-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-2);
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 550;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.models-tab:hover {
+    color: var(--text);
+}
+.models-tab.active {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.models-tab-count {
+    font-size: 0.68rem;
+    font-weight: 500;
+    color: var(--muted);
+    background: var(--surface-3);
+    border-radius: 999px;
+    padding: 0 6px;
+}
+.models-toolbar-facets {
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.models-toolbar-sep {
+    width: 1px;
+    height: 16px;
+    background: var(--border-strong);
+    margin: 0 3px;
+}
+.models-chip {
+    font: inherit;
+    font-size: 0.76rem;
+    font-weight: 500;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text-2);
+    cursor: pointer;
+    white-space: nowrap;
+}
+.models-chip:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+.models-chip.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-fg);
+    font-weight: 600;
+}
+.models-clear-facets {
+    border: none;
+    background: none;
+    padding: 0 4px;
+    font: inherit;
+    font-size: 0.78rem;
+    color: var(--link);
+    cursor: pointer;
+}
+.models-clear-facets:hover {
+    text-decoration: underline;
+}
+
+/* Category quick-jump pills (Discover): a wrapped row of pills that scroll to
+   each section. Visually lighter than the facet chips (they're navigation, not
+   filters) — outlined, no active state. */
+.models-toolbar-categories {
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.models-chip--cat {
+    border-style: dashed;
+    color: var(--text-2);
+    background: transparent;
+}
+.models-chip--cat:hover {
+    background: var(--surface-2);
+    color: var(--text);
+    border-style: solid;
+}
+/* scroll-margin-top so a section scrolled into view by a category pill lands
+   below the sticky toolbar (search + tabs + facets) instead of hiding its
+   header under it. Generous so the whole section header is visible. */
+.models-group,
+.models-bucket-row {
+    scroll-margin-top: 140px;
+}
+
+/* ── Groups + list rows (the ollama.com-style list) ───────────────────────── */
+.models-group {
+    margin-bottom: 28px;
+    max-width: 920px;
+}
+.models-group-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 10px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+}
+.models-group-count {
+    font-size: 0.72rem;
+    color: var(--muted);
+    background: var(--surface-2);
+    border-radius: 999px;
+    padding: 1px 7px;
+    text-transform: none;
+    letter-spacing: 0;
+}
+.models-group-note {
+    font-size: 0.74rem;
+    font-weight: 400;
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--faint);
+}
+
+/* The Cloud view's header row: group head on the left, sort on the right. */
+.models-list-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+.models-list-toolbar .models-group-head {
+    margin-bottom: 10px;
+}
+/* (.models-sort — the old Cloud-view Sort <select> — was removed when Sort moved
+   into the filters sidebar as its own group.) */
+
+/* One bordered container per group; rows inside are divided by hairlines. */
+.models-group-list {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    overflow: hidden;
+}
+
+.model-card {
+    position: relative;
+    display: flex;
+    align-items: center;
+    /* Wrap so the actions drop to their own line below the body when the content
+       pane is narrow (both sidebars + the chat pane open on a small window) —
+       otherwise the fixed-width action buttons crushed the body into an unreadable
+       sliver and the meta chips interleaved with the buttons. */
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    padding: 14px 16px;
+    background: transparent;
+}
+.model-card + .model-card {
+    border-top: 1px solid var(--border);
+}
+.model-card:hover {
+    background: color-mix(in srgb, var(--surface-2) 45%, transparent);
+}
+.model-card.is-active {
+    box-shadow: inset 3px 0 0 var(--green);
+}
+
+.model-card-rank {
+    flex: none;
+    width: 1.4em;
+    font-size: 0.82rem;
+    font-weight: 650;
+    color: var(--faint);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.model-card-body {
+    /* Prefer at least ~260px; below that the row can't fit body + actions side by
+       side, so the actions wrap underneath (see .model-card flex-wrap). */
+    flex: 1 1 260px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.model-card-name-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.model-card-name {
+    font-size: 0.95rem;
+    font-weight: 620;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.model-card-cloud {
+    color: var(--muted);
+    display: inline-flex;
+    flex: none;
+}
+.model-card-active-tag {
+    flex: none;
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--green);
+    background: color-mix(in srgb, var(--green) 14%, transparent);
+    border-radius: 999px;
+    padding: 1px 8px;
+}
+.model-card-new {
+    flex: none;
+    font-size: 0.66rem;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--fire);
+    background: color-mix(in srgb, var(--fire) 12%, transparent);
+    border-radius: 999px;
+    padding: 1px 7px;
+}
+
+/* Two-line description clamp (WKWebView supports -webkit-line-clamp). */
+.model-card-desc {
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    color: var(--muted);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    max-width: 72ch;
+}
+
+.model-card-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    font-size: 0.76rem;
+    color: var(--muted);
+}
+.model-card-kind {
+    flex: none;
+    font-weight: 600;
+    font-size: 0.66rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-radius: 4px;
+    padding: 1px 6px;
+}
+.model-card-kind.local {
+    color: var(--green);
+    background: color-mix(in srgb, var(--green) 12%, transparent);
+}
+.model-card-kind.cloud {
+    color: var(--blue);
+    background: color-mix(in srgb, var(--blue) 12%, transparent);
+}
+.model-card-kind.apikey {
+    color: var(--purple);
+    background: color-mix(in srgb, var(--purple) 14%, transparent);
+}
+.model-card-dim {
+    color: var(--muted);
+}
+.model-card-dim.is-error {
+    color: var(--danger);
+}
+.model-card-id-inline {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--faint);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 34ch;
+}
+
+/* The tier-aware "why this model is locked" line on a browse card — e.g.
+   "Closed frontier models are only available on Pro or Ultra." Kept subtle so
+   it reads as an explainer beside the Upgrade button. Never a dollar amount
+   (product direction: low-usage / higher-draw / closed-frontier vocabulary). */
+.model-card-gate-msg {
+    margin: 6px 0 0;
+    font-size: 0.72rem;
+    line-height: 1.4;
+    color: var(--text-2);
+}
+
+/* Capability chips — ollama.com-style colored tags. */
+.mcap-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+}
+.mcap {
+    font-size: 0.7rem;
+    font-weight: 550;
+    line-height: 1;
+    padding: 3px 8px;
+    border-radius: 999px;
+    letter-spacing: 0.01em;
+}
+.mcap--thinking {
+    color: var(--amber);
+    background: color-mix(in srgb, var(--amber) 13%, transparent);
+}
+.mcap--tools {
+    color: var(--green);
+    background: color-mix(in srgb, var(--green) 12%, transparent);
+}
+.mcap--vision {
+    color: var(--purple);
+    background: color-mix(in srgb, var(--purple) 12%, transparent);
+}
+.mcap--audio {
+    color: var(--blue);
+    background: color-mix(in srgb, var(--blue) 12%, transparent);
+}
+
+/* ── Usage-draw meter (the ONLY cost signal — never a dollar amount) ─────── */
+.usage-meter {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+.usage-meter-bars {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+}
+.usage-meter-bars i {
+    width: 3px;
+    border-radius: 1.5px;
+    background: var(--token-track);
+}
+.usage-meter-bars i:nth-child(1) { height: 5px; }
+.usage-meter-bars i:nth-child(2) { height: 7px; }
+.usage-meter-bars i:nth-child(3) { height: 9px; }
+.usage-meter-bars i:nth-child(4) { height: 11px; }
+.usage-meter-bars i:nth-child(5) { height: 13px; }
+.usage-meter--very-low .usage-meter-bars i.on,
+.usage-meter--low .usage-meter-bars i.on {
+    background: var(--green);
+}
+.usage-meter--medium .usage-meter-bars i.on {
+    background: var(--amber);
+}
+.usage-meter--high .usage-meter-bars i.on,
+.usage-meter--very-high .usage-meter-bars i.on {
+    background: var(--fire);
+}
+.usage-meter-label {
+    font-size: 0.74rem;
+    color: var(--muted);
+}
+.usage-meter--free .usage-meter-label {
+    color: var(--green);
+    font-weight: 550;
+}
+
+/* Reported benchmark chips (SWE-bench Verified / Terminal-Bench 2.1). */
+.bench-chip {
+    font-size: 0.7rem;
+    font-weight: 550;
+    line-height: 1;
+    padding: 3px 8px;
+    border-radius: 999px;
+    color: var(--text-2);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    cursor: default;
+}
+
+.model-card-actions {
+    flex: none;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    /* Keep the actions right-aligned whether they sit beside the body or wrap to
+       their own line below it. */
+    margin-left: auto;
+}
+
+/* Discover-view footer link into the full catalog. */
+.models-browse-all {
+    display: inline-flex;
+    align-items: center;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 550;
+    color: var(--link);
+    background: none;
+    border: none;
+    padding: 2px 0;
+    cursor: pointer;
+}
+.models-browse-all:hover {
+    text-decoration: underline;
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────────────── */
+.models-btn,
+.models-copy {
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 550;
+    padding: 5px 11px;
+    border-radius: 7px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+    white-space: nowrap;
+}
+.models-btn:hover,
+.models-copy:hover {
+    background: var(--surface-2);
+}
+.models-btn.primary {
+    background: var(--accent);
+    color: var(--accent-fg);
+    border-color: var(--accent);
+}
+.models-btn.primary:hover {
+    opacity: 0.9;
+    background: var(--accent);
+}
+.models-btn.is-saved {
+    color: var(--green);
+    border-color: color-mix(in srgb, var(--green) 40%, var(--border-strong));
+}
+.models-btn.danger:hover {
+    color: var(--danger);
+    border-color: color-mix(in srgb, var(--danger) 45%, var(--border-strong));
+}
+.models-copy {
+    color: var(--text-2);
+    border-color: var(--border);
+    background: transparent;
+}
+.models-copy.is-copied {
+    color: var(--green);
+    border-color: color-mix(in srgb, var(--green) 40%, var(--border));
+}
+
+/* ── Pull progress ───────────────────────────────────────────────────────── */
+.model-pull-track {
+    height: 4px;
+    border-radius: 999px;
+    background: var(--token-track);
+    overflow: hidden;
+    margin-top: 2px;
+}
+.model-pull-fill {
+    height: 100%;
+    background: var(--blue);
+    border-radius: 999px;
+    transition: width 200ms ease;
+}
+.model-pull-fill.indeterminate {
+    width: 40% !important;
+    animation: models-pull-slide 1.1s ease-in-out infinite;
+}
+@keyframes models-pull-slide {
+    0% {
+        transform: translateX(-120%);
+    }
+    100% {
+        transform: translateX(320%);
+    }
+}
+
+/* ── Banners / empty states ──────────────────────────────────────────────── */
+.models-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 15px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-size: 0.83rem;
+    margin-bottom: 10px;
+}
+.models-empty {
+    padding: 16px;
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius);
+    color: var(--muted);
+    font-size: 0.85rem;
+    background: var(--surface);
+}
+.models-empty code {
+    font-family: var(--mono);
+    font-size: 0.82em;
+    background: var(--code-bg);
+    padding: 1px 5px;
+    border-radius: 4px;
+}
+.models-inline-link {
+    border: none;
+    background: none;
+    padding: 0;
+    font: inherit;
+    color: var(--link);
+    cursor: pointer;
+    text-decoration: underline;
+}
+
+/* ── Open source vs Closed chip on cloud cards ──────────────────────────────
+   A small pill next to the model name so it's clear at a glance which models
+   are open source (weights available) vs closed/proprietary. Hidden when the
+   enrichment index hasn't classified the model (no chip beats a wrong chip). */
+.model-card-source {
+    flex: none;
+    font-size: 0.64rem;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    border-radius: 999px;
+    padding: 1px 7px;
+}
+.model-card-source--open {
+    color: var(--green);
+    background: color-mix(in srgb, var(--green) 14%, transparent);
+}
+.model-card-source--closed {
+    color: var(--muted);
+    background: color-mix(in srgb, var(--muted) 14%, transparent);
+}
+
+/* ── "Read more" / "Show less" toggle on a card description ──────────────────
+   Reveals the full upstream description (un-clipped) so a long blurb doesn't
+   force a wall of text onto every card. The expanded description drops the
+   2-line clamp. The reset is deliberately emphatic (two-class specificity beats
+   the base single-class rule) and sets BOTH the -webkit-box clamp properties AND
+   a normal block layout, because WKWebView can keep clipping if any of the
+   line-clamp trio (display:-webkit-box + -webkit-box-orient + -webkit-line-clamp)
+   lingers — that was the owner's bug ("the description still is truncated at the
+   end" after clicking Read more). */
+.model-card-desc-toggle {
+    display: inline-block;
+    margin-top: 2px;
+    border: none;
+    background: none;
+    padding: 0;
+    font: inherit;
+    font-size: 0.74rem;
+    color: var(--link);
+    cursor: pointer;
+    text-decoration: underline;
+}
+/* "View full on openrouter.ai ↗" — shown when the API only has a truncated
+   blurb (no more text to reveal). Muted so it reads as a secondary affordance,
+   not a primary action. */
+.model-card-desc-extlink {
+    color: var(--muted);
+    text-decoration: none;
+}
+.model-card-desc-extlink:hover {
+    color: var(--link);
+    text-decoration: underline;
+}
+.model-card-desc.is-expanded {
+    display: block;
+    -webkit-box-orient: initial;
+    -webkit-line-clamp: initial;
+    overflow: visible;
+    max-width: none;
+    /* white-space:normal keeps long descriptions wrapping instead of clipping
+       at a narrow column width once the 72ch cap is lifted. */
+    white-space: normal;
+    word-break: break-word;
+}
+
+/* ── Best-at-coding-by-usage-draw rows ───────────────────────────────────────
+   Each usage-draw bucket (very low → very high) is a labeled row of cards so
+   the user can pick a tier and see the strongest model(s) in it. */
+.models-bucket-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-top: 10px;
+}
+.models-bucket-row:first-child {
+    margin-top: 0;
+}
+.models-bucket-label {
+    flex: 0 0 88px;
+    font-size: 0.72rem;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    padding-top: 8px;
+}
+.models-bucket-row .models-group-list {
+    flex: 1 1 auto;
+}
+
+/* ── Content filters sidebar (inside the main column) ──────────────────────── */
+/* A vertical rail of category headers + selector items, mirroring the picker
+   sidebar's look. Holds the filters that used to crowd the top toolbar (view
+   tabs + facet chips + category pills), ordered by what users want most: Best
+   at code by usage level first, then Discover, then Source/Openness/Caps/Ctx. */
+.models-filters {
+    order: 2;
+    flex: 0 0 238px;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-left: 1px solid var(--border);
+    background: var(--bg-sidebar);
+    /* The titlebar drag strip sits above .models-content, so we only need a
+       little breathing room at the top (no traffic-lights clearance here —
+       those live over the picker sidebar in column 1). */
+    padding: 6px 0 12px;
+}
+.models-filters-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 4px 10px 16px;
+}
+.models-filter-group {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+.models-filter-head {
+    margin: 0 0 6px;
+    padding: 0 6px;
+    font-size: 0.66rem;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+}
+.models-filter-help {
+    margin: 0 6px 7px;
+    font-size: 0.68rem;
+    line-height: 1.4;
+    color: var(--faint);
+}
+.models-filter-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 8px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-2);
+    font: inherit;
+    font-size: 0.8rem;
+    text-align: left;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+}
+.models-filter-item:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+.models-filter-item.active {
+    background: var(--surface-2);
+    color: var(--text);
+    font-weight: 600;
+    box-shadow: inset 2px 0 0 var(--accent);
+}
+.models-filter-item-label {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.models-filter-item-count {
+    flex: none;
+    font-size: 0.68rem;
+    color: var(--muted);
+    background: var(--surface-3);
+    border-radius: 999px;
+    padding: 0 6px;
+}
+.models-filter-item-check {
+    flex: none;
+    color: var(--accent);
+    font-size: 0.72rem;
+}
+.models-filters-clear {
+    align-self: flex-start;
+    border: none;
+    background: none;
+    padding: 4px 6px;
+    font: inherit;
+    font-size: 0.76rem;
+    color: var(--link);
+    cursor: pointer;
+}
+.models-filters-clear:hover {
+    text-decoration: underline;
+}
+
+/* A clickable card body (opens the single-model detail). The actions column
+   stays independent — only the body navigates. */
+.model-card-body--link {
+    cursor: pointer;
+    border-radius: 8px;
+}
+.model-card-body--link:hover {
+    background: color-mix(in srgb, var(--surface-2) 35%, transparent);
+}
+
+/* ── Single-model detail screen ────────────────────────────────────────────── */
+/* Replaces the results list when a model is selected — OpenRouter-style model
+   page with in-page section selectors (Overview / Specs & capabilities /
+   Benchmarks). Lives in the same scrolling .models-main-body. */
+.model-detail {
+    max-width: 820px;
+    padding-top: 6px;
+}
+.model-detail-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 14px;
+    border: none;
+    background: none;
+    padding: 4px 0;
+    font: inherit;
+    font-size: 0.84rem;
+    font-weight: 550;
+    color: var(--link);
+    cursor: pointer;
+}
+.model-detail-back:hover {
+    text-decoration: underline;
+}
+.model-detail-head {
+    margin-bottom: 14px;
+}
+.model-detail-title-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.model-detail-name {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 680;
+    letter-spacing: -0.02em;
+    color: var(--text);
+}
+.model-detail-id-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+}
+.model-detail-tabs {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-2);
+    margin-bottom: 18px;
+    width: fit-content;
+}
+.model-detail-tab {
+    padding: 5px 13px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-2);
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 550;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.model-detail-tab:hover {
+    color: var(--text);
+}
+.model-detail-tab.active {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.model-detail-actions-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+.model-detail-gate {
+    margin: 0 0 18px;
+}
+.model-detail-section {
+    margin-bottom: 24px;
+}
+.model-detail-section-head {
+    margin: 0 0 10px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+}
+.model-detail-desc {
+    margin: 0;
+    font-size: 0.92rem;
+    line-height: 1.6;
+    color: var(--text-2);
+    /* Default: show the whole (un-clipped) description. The .is-expanded class is
+       kept for parity with the card toggle but the detail page never clamps. */
+}
+.model-detail-desc.is-expanded {
+    display: block;
+    overflow: visible;
+    max-width: none;
+    white-space: normal;
+    word-break: break-word;
+}
+.model-detail-note {
+    margin: 12px 0 0;
+    font-size: 0.78rem;
+    line-height: 1.5;
+    color: var(--muted);
+}
+.model-detail-empty {
+    margin: 0;
+    font-size: 0.86rem;
+    line-height: 1.55;
+    color: var(--muted);
+}
+/* Specs <dl> — two-column rows (label / value), like OpenRouter's spec table. */
+.model-detail-specs {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: var(--surface);
+}
+.model-detail-spec {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 10px 14px;
+    border-top: 1px solid var(--border);
+}
+.model-detail-spec:first-child {
+    border-top: none;
+}
+.model-detail-spec dt {
+    flex: 0 0 140px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding-top: 1px;
+}
+.model-detail-spec dd {
+    flex: 1 1 auto;
+    margin: 0;
+    font-size: 0.86rem;
+    color: var(--text);
+    line-height: 1.5;
+}
+.model-detail-spec-id {
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    color: var(--text-2);
+    word-break: break-all;
+}
+.model-detail-muted {
+    color: var(--muted);
+}
+.model-detail-capitalize {
+    text-transform: capitalize;
+}
+
+/* ── Richer model details (2026-07-23) ───────────────────────────────────────
+   Deprecation banner, the Hugging Face model-card flow, Specs additions
+   (supported-parameters chips, default-parameters + Providers tables), and the
+   "Reported by OpenRouter" benchmarks subsection. Semantic vars only, both
+   themes — see App.css :root / [data-theme] for --amber/--green/--danger/etc. */
+
+/* Amber deprecation notice — sits above the tab strip so it's visible on every
+   tab, not just Overview (owner spec). Same recipe as .approval-warning in
+   App.css (amber tinted via color-mix, not a hardcoded color). */
+.model-detail-deprecation {
+    margin-bottom: 14px;
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--amber) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--amber) 30%, transparent);
+    font-size: 0.82rem;
+    line-height: 1.5;
+    color: var(--text-2);
+}
+.model-detail-deprecation strong {
+    color: var(--text);
+}
+
+/* The Hugging Face "Show more" affordance in the detail Overview (the button
+   that opens the full-screen card view below). */
+.model-detail-hf-card {
+    margin-top: 10px;
+}
+.model-detail-hf-error {
+    margin: 10px 0 0;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    color: var(--muted);
+}
+
+/* ── Full-screen Hugging Face model-card view (open-weight models) ──────────
+   Owner ask: "show more" opens a full-screen HF card. It lives inside the
+   scrolling .models-main-body (so it reuses the pane's own vertical scroll — no
+   nested scroll container) and gets a compact header + a centered reading
+   measure so wide cards read comfortably and never overflow the pane. */
+.model-hf-fs {
+    padding-top: 6px;
+}
+.model-hf-fs-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin-bottom: 20px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+}
+/* The header's "← Back" reuses .model-detail-back's link look but drops its
+   bottom margin (it's a flex item here, not a standalone block). */
+.model-hf-fs-back {
+    flex: 0 0 auto;
+    margin-bottom: 0;
+}
+.model-hf-fs-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 1.05rem;
+    font-weight: 640;
+    letter-spacing: -0.01em;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.model-hf-fs-extlink {
+    flex: 0 1 auto;
+    min-width: 0;
+    border: none;
+    background: none;
+    padding: 4px 0;
+    font: inherit;
+    font-size: 0.84rem;
+    font-weight: 550;
+    color: var(--link);
+    cursor: pointer;
+    text-align: left;
+}
+.model-hf-fs-extlink:hover {
+    text-decoration: underline;
+}
+/* Comfortable reading measure, centered in the pane (owner: ~860px). */
+.model-hf-fs-inner {
+    max-width: 860px;
+    margin: 0 auto;
+}
+/* .msg-body supplies the markdown typography; this only adds media sizing so a
+   wide logo/diagram shrinks (and a code block / table scrolls) INSIDE the
+   measure rather than forcing the pane to scroll sideways. */
+.model-hf-fs-body img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 6px;
+}
+.model-hf-fs-body pre {
+    max-width: 100%;
+}
+
+/* The closed/truncated-model composed fact line — a touch tighter than the
+   default .model-detail-note spacing since it's followed immediately by the
+   "View full on openrouter.ai" link. */
+.model-detail-factline {
+    margin-top: 8px;
+}
+
+/* A spec-row link button (e.g. the Hugging Face row) — styled like a real link
+   but a <button> for the same "always openExternal, never navigate the
+   webview" reason as the rest of this file's external links. */
+.model-detail-link {
+    border: none;
+    background: none;
+    padding: 0;
+    font: inherit;
+    font-size: 0.86rem;
+    color: var(--link);
+    cursor: pointer;
+    text-decoration: none;
+    word-break: break-all;
+}
+.model-detail-link:hover {
+    text-decoration: underline;
+}
+
+.model-detail-canonical {
+    margin-top: 10px;
+}
+
+.model-detail-params-toggle {
+    margin-left: 6px;
+}
+
+/* Generic bordered table — the Specs tab's default-parameters mini table AND
+   the Providers tab's endpoint table share this. Wrapped in a horizontal-
+   scroll container (same idiom as .msg-table-wrap) so a wide table scrolls
+   instead of overflowing a narrow pane. */
+.model-detail-table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+}
+.model-detail-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.82rem;
+    background: var(--surface);
+}
+.model-detail-table th,
+.model-detail-table td {
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    text-align: left;
+    white-space: nowrap;
+}
+.model-detail-table thead th {
+    background: var(--surface-2);
+    color: var(--muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+}
+.model-detail-table tbody th {
+    background: transparent;
+    color: var(--muted);
+    font-weight: 550;
+    text-transform: none;
+    letter-spacing: normal;
+    font-size: 0.82rem;
+}
+.model-detail-table tr.is-degraded td {
+    background: color-mix(in srgb, var(--amber) 6%, transparent);
+}
+/* The default-parameters variant is a plain key/value list, not a full grid —
+   no header row, no zebra, just two columns. */
+.model-detail-table--compact th {
+    color: var(--muted);
+    font-weight: 550;
+    white-space: nowrap;
+}
+.model-detail-table--compact td {
+    color: var(--text);
+    white-space: normal;
+    word-break: break-word;
+}
+
+/* A neutral "fact" chip — supported-parameter names and provider capability
+   facts (e.g. "Prompt caching"). Deliberately NOT one of the colored
+   thinking/tools/vision/audio badges (.mcap--thinking etc.) since these are
+   raw upstream facts, not ChatOSS's curated capability taxonomy. */
+.mcap--fact {
+    color: var(--text-2);
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+/* "degraded" tag beside a provider name whose endpoint status !== 0. */
+.model-detail-degraded-tag {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 0.64rem;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--amber);
+    background: color-mix(in srgb, var(--amber) 16%, transparent);
+    white-space: nowrap;
+}
+
+/* "Reported by OpenRouter" — a visually distinct subsection under Benchmarks so
+   third-party indices (Artificial Analysis / Design Arena) never read as part
+   of ChatOSS's own curated SWE-bench/Terminal-Bench figures above them. */
+.model-detail-reported-bench {
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px dashed var(--border);
+}
+.model-detail-subsection-head {
+    margin: 0 0 10px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+}
+/* ── Web-parity discovery redesign (2026-12) ─────────────────────────────────
+   The Models app now mirrors chatoss.ai/models: a live frontier snapshot,
+   composite-score sorting, a dense table, and the web's facet vocabulary. The
+   desktop keeps its two left columns (saved models | Model scout chat) and its
+   owner-rule of never showing dollar amounts. */
+
+.models-search-wrap {
+    position: relative;
+    flex: 1 1 280px;
+    min-width: 160px;
+}
+.models-search-wrap > svg {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    width: 15px;
+    height: 15px;
+    transform: translateY(-50%);
+    color: var(--muted);
+    pointer-events: none;
+}
+.models-search-wrap .models-toolbar-search {
+    width: 100%;
+    padding: 9px 14px 9px 35px;
+    border-radius: 999px;
+    background: var(--surface);
+    font-size: 0.84rem;
+}
+.models-toolbar-controls {
+    align-items: center;
+    flex-wrap: wrap;
+}
+.models-sort-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 11px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 0.76rem;
+    white-space: nowrap;
+}
+.models-sort-control select {
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+.models-view-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface-2);
+}
+.models-view-toggle button {
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 5px 12px;
+    cursor: pointer;
+}
+.models-view-toggle button.active {
+    background: var(--text);
+    color: var(--bg);
+}
+.models-filter-toggle {
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text-2);
+    font: inherit;
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 6px 12px;
+    cursor: pointer;
+}
+.models-filter-toggle.active {
+    background: var(--surface-2);
+    color: var(--text);
+}
+.models-results-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 2px 0 12px;
+    font-size: 0.78rem;
+    color: var(--muted);
+}
+.models-results-meta strong {
+    color: var(--text);
+    font-weight: 650;
+}
+.models-results-meta button {
+    border: none;
+    background: none;
+    color: var(--link);
+    font: inherit;
+    font-size: 0.76rem;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+/* Provider monograms — offline-safe stand-ins for the web's vendor logos. */
+.provider-mark {
+    --provider-hue: 210;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    border: 1px solid hsla(var(--provider-hue), 55%, 48%, 0.18);
+    background: hsla(var(--provider-hue), 55%, 48%, 0.13);
+    color: hsl(var(--provider-hue), 55%, 42%);
+    font-size: 0.78rem;
+    font-weight: 750;
+    letter-spacing: -0.02em;
+}
+.provider-mark--sm {
+    width: 22px;
+    height: 22px;
+    border-radius: 7px;
+    font-size: 0.64rem;
+}
+.provider-mark--lg {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    font-size: 0.95rem;
+}
+
+/* ── Frontier snapshot ───────────────────────────────────────────────────── */
+.models-frontier {
+    max-width: 1100px;
+    margin-bottom: 24px;
+}
+.models-frontier-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 12px;
+}
+.models-frontier-live {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--muted);
+    font-size: 0.66rem;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+.models-frontier-live i {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--green);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 16%, transparent);
+}
+.models-frontier-head h2 {
+    margin: 6px 0 4px;
+    color: var(--text);
+    font-size: 1.16rem;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+}
+.models-frontier-head p {
+    margin: 0;
+    max-width: 62ch;
+    color: var(--muted);
+    font-size: 0.78rem;
+    line-height: 1.5;
+}
+.models-frontier-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+}
+.models-frontier-scopes {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+}
+.models-frontier-scopes button {
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 4px 10px;
+    cursor: pointer;
+}
+.models-frontier-scopes button.active {
+    background: var(--text);
+    color: var(--bg);
+}
+.models-frontier-hide,
+.models-frontier-show {
+    border: none;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.72rem;
+    cursor: pointer;
+}
+.models-frontier-hide:hover,
+.models-frontier-show:hover {
+    color: var(--text);
+}
+.models-frontier-show {
+    display: block;
+    margin: 0 0 18px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.models-frontier-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(250px, 1fr);
+    gap: 12px;
+}
+.models-frontier-board {
+    min-width: 0;
+    padding: 14px 16px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+}
+.models-frontier-board-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 2px 8px;
+    border-bottom: 1px solid var(--border);
+    color: var(--faint);
+    font-size: 0.64rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+.models-frontier-board ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.models-frontier-board li + li {
+    border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+.models-frontier-empty {
+    padding: 22px 8px;
+    color: var(--muted);
+    font-size: 0.76rem;
+    text-align: center;
+}
+.models-frontier-row {
+    display: grid;
+    grid-template-columns: 20px 30px minmax(0, 1fr) minmax(112px, 0.72fr);
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    padding: 9px 2px;
+    border: none;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.models-frontier-row:hover {
+    background: color-mix(in srgb, var(--surface-2) 50%, transparent);
+}
+.models-frontier-rank {
+    color: var(--faint);
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+.models-frontier-model {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.models-frontier-name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 0.82rem;
+    font-weight: 620;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.models-frontier-name em {
+    flex: none;
+    border-radius: 999px;
+    padding: 1px 6px;
+    background: color-mix(in srgb, var(--green) 12%, transparent);
+    color: var(--green);
+    font-size: 0.58rem;
+    font-style: normal;
+    font-weight: 650;
+}
+.models-frontier-provider {
+    color: var(--faint);
+    font-size: 0.68rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.models-frontier-score {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 9px;
+    min-width: 0;
+}
+.models-frontier-bar {
+    display: block;
+    width: 74px;
+    height: 5px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--token-track);
+}
+.models-frontier-bar i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--text-2);
+}
+.models-frontier-score strong {
+    width: 34px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 0.74rem;
+    font-weight: 650;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+.models-spotlight-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+.models-spotlight-card {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 15px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 130ms ease, background 130ms ease, transform 130ms ease;
+}
+.models-spotlight-card:hover {
+    border-color: var(--border-strong);
+    background: var(--surface-2);
+    transform: translateY(-1px);
+}
+.models-spotlight-kicker {
+    color: var(--muted);
+    font-size: 0.67rem;
+    font-weight: 550;
+}
+.models-spotlight-model {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    margin-top: 10px;
+}
+.models-spotlight-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.82rem;
+    font-weight: 650;
+}
+.models-spotlight-metric {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    margin-top: auto;
+    padding-top: 20px;
+}
+.models-spotlight-metric strong {
+    font-size: 1.45rem;
+    font-weight: 680;
+    letter-spacing: -0.03em;
+}
+.models-spotlight-metric > span {
+    color: var(--muted);
+    font-size: 0.66rem;
+}
+.models-spotlight-sub {
+    margin-top: 5px;
+    color: var(--muted);
+    font-size: 0.68rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ── Card additions ──────────────────────────────────────────────────────── */
+.models-group {
+    max-width: 1100px;
+}
+.models-group-list {
+    border-radius: 14px;
+}
+.model-card {
+    padding: 16px 18px;
+}
+.model-card-topline {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    min-width: 0;
+}
+.model-card-heading {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.model-card-subline {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    margin-top: 2px;
+    color: var(--faint);
+    font-size: 0.7rem;
+}
+.model-card-subline .model-card-id-inline {
+    max-width: 42ch;
+}
+.model-card-param {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-family: var(--mono);
+    font-size: 0.66rem;
+    white-space: nowrap;
+}
+.bench-chip--intel {
+    color: var(--purple);
+    background: color-mix(in srgb, var(--purple) 11%, transparent);
+}
+
+/* ── Dense table ─────────────────────────────────────────────────────────── */
+.models-table-wrap {
+    max-width: 1100px;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+}
+.models-table {
+    width: 100%;
+    min-width: 790px;
+    border-collapse: collapse;
+    font-size: 0.78rem;
+    text-align: left;
+}
+.models-table th {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--muted);
+    font-size: 0.64rem;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+}
+.models-table th button {
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-transform: inherit;
+    letter-spacing: inherit;
+    cursor: pointer;
+}
+.models-table th button:hover,
+.models-table th button.active {
+    color: var(--text);
+}
+.models-table th.num,
+.models-table td.num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+.models-table td {
+    padding: 11px 12px;
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+    color: var(--text-2);
+}
+.models-table tbody tr {
+    cursor: pointer;
+    outline: none;
+}
+.models-table tbody tr:hover,
+.models-table tbody tr:focus-visible {
+    background: color-mix(in srgb, var(--surface-2) 55%, transparent);
+}
+.models-table tbody tr:last-child td {
+    border-bottom: none;
+}
+.models-table tbody tr.is-active {
+    box-shadow: inset 3px 0 0 var(--green);
+}
+.models-table td.strong {
+    color: var(--text);
+    font-weight: 650;
+}
+.models-table td.dim {
+    color: var(--faint);
+}
+.models-table-model {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.models-table-rank {
+    width: 20px;
+    flex: none;
+    color: var(--faint);
+    font-size: 0.7rem;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+.models-table-name {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.models-table-name > span:first-child {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text);
+    font-weight: 600;
+    white-space: nowrap;
+}
+.models-table-name em {
+    border-radius: 4px;
+    padding: 1px 5px;
+    background: color-mix(in srgb, var(--green) 12%, transparent);
+    color: var(--green);
+    font-size: 0.58rem;
+    font-style: normal;
+    font-weight: 650;
+}
+.models-table-name .is-active-label {
+    color: var(--green);
+    font-size: 0.62rem;
+    font-weight: 650;
+}
+.models-table-id {
+    max-width: 290px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--faint);
+    font-family: var(--mono);
+    font-size: 0.64rem;
+}
+.models-table-action-col,
+.models-table-action {
+    text-align: right;
+}
+.models-table-action .models-btn {
+    padding: 4px 9px;
+    font-size: 0.7rem;
+}
+
+/* ── Right-hand facet rail (web's Model Type / Caps / Context / Families) ── */
+.models-filter-segmented {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+    margin: 0 5px;
+    padding: 3px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-2);
+}
+.models-filter-segment {
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.72rem;
+    font-weight: 550;
+    padding: 5px 4px;
+    cursor: pointer;
+}
+.models-filter-segment.active {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.models-filter-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 0 5px;
+}
+.models-filter-pill {
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-2);
+    font: inherit;
+    font-size: 0.7rem;
+    font-weight: 500;
+    padding: 4px 9px;
+    cursor: pointer;
+    text-transform: capitalize;
+}
+.models-filter-pill:hover {
+    border-color: var(--border-strong);
+    color: var(--text);
+}
+.models-filter-pill.active {
+    border-color: var(--text);
+    background: var(--text);
+    color: var(--bg);
+}
+.models-filter-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0 5px;
+    padding: 5px;
+    color: var(--text-2);
+    font-size: 0.72rem;
+    cursor: pointer;
+}
+.models-filter-toggle input {
+    accent-color: var(--accent);
+}
+.models-filters-clear {
+    margin: 2px 11px 0;
+}
+
+/* Keep the snapshot + table readable when the two left columns squeeze the
+   discovery pane (container query tracks the PANE, not the window). */
+@container (max-width: 900px) {
+    .models-frontier-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .models-spotlight-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@container (max-width: 640px) {
+    .models-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+    .models-frontier-head {
+        flex-direction: column;
+    }
+    .models-frontier-actions {
+        width: 100%;
+        justify-content: space-between;
+    }
+    .models-spotlight-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .models-frontier-row {
+        grid-template-columns: 18px 28px minmax(0, 1fr) auto;
+    }
+    .models-frontier-bar {
+        display: none;
+    }
+}/* Active-model summary at the top of the left library. */
+.models-side-active {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin: 0 2px 4px;
+    padding: 11px 12px;
+    border: 1px solid color-mix(in srgb, var(--green) 28%, var(--border));
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--green) 7%, var(--surface));
+}
+.models-side-active-head {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--green);
+    font-size: 0.62rem;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+}
+.models-side-active-head i {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--green);
+}
+.models-side-active-name {
+    color: var(--text);
+    font-size: 0.84rem;
+    font-weight: 650;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.models-side-active-meta {
+    color: var(--muted);
+    font-size: 0.68rem;
+}

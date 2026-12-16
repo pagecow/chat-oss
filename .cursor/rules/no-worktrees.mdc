@@ -1,0 +1,11 @@
+---
+description: Never create or use git worktrees for ChatOSS work
+alwaysApply: true
+---
+
+# No Worktrees
+
+- Never create, use, or recommend a git worktree for this repository.
+- Never run `git worktree add` or launch an agent/task mode that creates a worktree.
+- For every new feature or fix, create a normal branch in this existing working directory with `git switch -c <branch>`.
+- Keep all work in the single shared checkout, then merge the feature branch into `main` using the repository workflow.

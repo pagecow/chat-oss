@@ -1,0 +1,134 @@
+{
+  "id": "com.chatoss.engine",
+  "name": "Agent Engine",
+  "version": "1.1.0",
+  "description": "The platform agent engine: one battle-tested coding-agent loop (modes, multi-round tool loop, verify gate, compaction) that Code, Create, Term Coder, and any coding app plug into via the app-to-app API instead of each reimplementing it.",
+  "entry": "index.html",
+  "builtIn": true,
+  "capabilities": ["chatApi", "terminal", "fileAccess", "webSearch", "hostHttp", "boards", "proposeTask", "notifications"],
+  "httpAllowlist": ["api.github.com", "raw.githubusercontent.com", "api.openai.com", "api.anthropic.com", "openrouter.ai"],
+  "terminalCommandPrefixes": ["git", "ls", "grep", "rg", "node", "npm", "npx", "tsc", "cargo", "go", "mkdir", "cp", "mv", "find", "cat", "head", "tail", "sed", "awk", "diff", "wc", "stat", "file", "which", "echo", "pwd", "env", "date", "uname", "python3", "rustc"],
+  "scopedDataKeys": ["engine.worktrees"],
+  "dataStoreRequests": [
+    {
+      "key": "engine.progress",
+      "what": "Live progress events for in-flight agent runs (tokens, thinking, tool calls, questions, plan updates).",
+      "why": "So the calling app can stream the agent's work in real time while a runTurn call is in flight."
+    }
+  ],
+  "toolsStoreRequests": [],
+  "apiExports": [
+    {
+      "name": "runTurn",
+      "description": "Run one full agent turn through the platform engine: the multi-round tool loop with modes (agent/auto/plan/ask/orchestrate), the verify gate, and compaction. Engine-owned tools the caller did not advertise (spawn_subagents, worktree_status) are added to the tool list and executed by the service. Streams progress events (tokens, thinking, tool calls, questions) to the shared data key 'engine.progress' while it runs, and returns the loop result { messages, finalMessage, aborted, rounds } when done.",
+      "params": {
+        "type": "object",
+        "properties": {
+          "conversationId": { "type": "string", "description": "The caller's conversation id (correlates status/cancel/answer calls)." },
+          "messages": { "type": "array", "description": "The conversation history (role/content/thinking/replayTurns)." },
+          "tools": { "type": "array", "description": "OpenAI-style tool definitions to advertise to the model." },
+          "mode": { "type": "string", "description": "agent | auto | plan | ask | orchestrate (default agent). agent/auto/orchestrate are full-tools modes; auto also runs commands without asking and lands finished worktrees. plan and ask are read-only: both get the full investigation toolset (files, search, boards, web), and ask additionally runs READ-ONLY shell commands (mutating commands are blocked with the switch-to-Agent banner)." },
+          "model": { "type": "string", "description": "Optional model id (defaults to the OS default)." },
+          "projectRoot": { "type": "string", "description": "Primary project folder (relative paths + terminal cwd)." },
+          "projectRoots": { "type": "array", "description": "All open project folders (first = primary)." },
+          "systemPrompt": { "type": "string", "description": "Extra system prompt appended to the engine's base prompt." },
+          "maxRounds": { "type": "number", "description": "Max engine rounds (default 24)." },
+          "verify": { "type": "boolean", "description": "Run tsc --noEmit after file changes (default true in agent/orchestrate)." },
+          "executor": { "type": "string", "description": "'default' (the service executes tools) or 'caller' (the calling app executes tools and answers via the answer API)." },
+          "isSubagent": { "type": "boolean", "description": "True when this run is a spawned sub-agent." },
+          "headless": { "type": "boolean", "description": "True for headless background runs." },
+          "declaredPrefixes": { "type": "array", "description": "Terminal command prefixes the caller declared (for the headless note)." },
+          "hostOs": { "type": "string", "description": "macos | windows | linux — overrides the engine's user-agent sniff for the prompt's 'Host OS:' line." },
+          "gitBranch": { "type": "string", "description": "Current git branch in projectRoot (shown in the # Project block)." },
+          "openFile": { "type": "object", "description": "The file open in the caller's editor: { name, content } — inlined in the prompt (truncated at 8k chars)." },
+          "changedFiles": { "type": "array", "description": "Files changed in this session: strings, or { path, kind: 'add' | 'edit' } objects." },
+          "rightSidebarOpen": { "type": "boolean", "description": "Whether the caller's file tree / editor drawer is open (so the agent knows what the user can see)." },
+          "worktree": { "type": "object", "description": "When this conversation runs inside a git worktree: { path, mainRoot }." }
+        }
+      },
+      "why": "The platform agent engine — coding apps plug into it instead of reimplementing the loop."
+    },
+    {
+      "name": "status",
+      "description": "Report the state of an in-flight runTurn for a conversation: { running, callId, startedAt, round } or null when nothing is running.",
+      "params": {
+        "type": "object",
+        "properties": {
+          "conversationId": { "type": "string", "description": "The conversation id given to runTurn." }
+        }
+      },
+      "why": "Callers show whether an agent run is still going."
+    },
+    {
+      "name": "cancel",
+      "description": "Abort an in-flight runTurn for a conversation. The run resolves with aborted: true.",
+      "params": {
+        "type": "object",
+        "properties": {
+          "conversationId": { "type": "string", "description": "The conversation id given to runTurn." }
+        }
+      },
+      "why": "Callers stop a running agent turn (their Stop button)."
+    },
+    {
+      "name": "answer",
+      "description": "Answer an interactive request the engine published to the progress channel: a tool call (caller executor mode), an ask_question, a request_agent_mode, or a spawn_subagent delegation. The id comes from the progress event.",
+      "params": {
+        "type": "object",
+        "properties": {
+          "callId": { "type": "string", "description": "The run's call id (from the progress events)." },
+          "id": { "type": "string", "description": "The request id (from the progress event)." },
+          "value": { "type": "string", "description": "The answer: a tool result string, the user's answer, or a sub-agent summary." }
+        }
+      },
+      "why": "The caller-executor mode and interactive hooks need a way to reply to the engine mid-run."
+    },
+    {
+      "name": "buildSystemPrompt",
+      "description": "Build the engine's system prompt for a mode and project context (the same prompt runTurn prepends).",
+      "params": {
+        "type": "object",
+        "properties": {
+          "mode": { "type": "string", "description": "agent | auto | plan | ask | orchestrate." },
+          "projectRoot": { "type": "string" },
+          "projectRoots": { "type": "array" },
+          "headless": { "type": "boolean" },
+          "declaredPrefixes": { "type": "array" },
+          "hostOs": { "type": "string" },
+          "gitBranch": { "type": "string" },
+          "openFile": { "type": "object" },
+          "changedFiles": { "type": "array" },
+          "rightSidebarOpen": { "type": "boolean" },
+          "worktree": { "type": "object" }
+        }
+      },
+      "why": "Callers show the same prompt the engine will use."
+    },
+    {
+      "name": "shouldCompact",
+      "description": "Whether a conversation's live region is long enough to compact (the engine's threshold).",
+      "params": {
+        "type": "object",
+        "properties": {
+          "messages": { "type": "array" },
+          "compaction": { "type": "object" }
+        }
+      },
+      "why": "Callers decide when to offer compaction."
+    },
+    {
+      "name": "compact",
+      "description": "Summarize the older part of a conversation into a compaction block (best-effort; returns null when there is nothing to compact or the call fails).",
+      "params": {
+        "type": "object",
+        "properties": {
+          "messages": { "type": "array" },
+          "compaction": { "type": "object" },
+          "model": { "type": "string" }
+        }
+      },
+      "why": "Callers compact long conversations through the same engine logic."
+    }
+  ],
+  "apiRequests": []
+}

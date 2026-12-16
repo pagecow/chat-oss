@@ -1,0 +1,65 @@
+# On-demand Windows compile check — the fast feedback loop for cross-platform
+# work (AGENTS.md golden rule #9). The dev machine is a Mac and CANNOT
+# cross-compile-check the Rust side (ring's C build needs the Windows SDK), so
+# any change touching src-tauri/, shell-command strings, or path handling
+# should get a run of this before shipping: it catches Windows-only compile
+# errors (#[cfg] typos, missing imports inside windows-gated blocks, windows
+# API misuse) plus tsc and the Rust tests, in minutes instead of a full
+# release build.
+#
+#   Trigger:  gh workflow run windows-check.yml        (or Actions → Run workflow)
+#
+# Also runs weekly as a drift canary. Deliberately NOT on push: the repo is
+# private (Windows runner minutes bill at 2×) and main receives a push on
+# every change per the deploy rule — per-push Windows builds would burn the
+# minutes budget for no signal most of the time.
+name: windows-check
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * 1' # Mondays 06:17 UTC
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: npm ci
+        run: npm ci
+
+      - name: TypeScript check
+        run: npx tsc --noEmit
+
+      - name: cargo check (Windows)
+        run: cargo check --manifest-path src-tauri/Cargo.toml
+
+      - name: cargo test (Windows)
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      # The browser-backed smoke test runs LAST, after the Rust steps: this
+      # workflow exists for the Windows compile signal, and a browser-infra
+      # failure (Playwright download, headless launch) placed before cargo
+      # hid that signal on a real run. Order = which failure you see first.
+      - name: Install Playwright Chromium
+        run: npx playwright install chromium
+
+      - name: Built-bundle smoke test (prod-parity harness)
+        # Build → preview → replay the committed CLI boot-stream fixtures
+        # through the REAL minified bundle, failing on any window error or
+        # missing paint (postmortem card 4; see docs/prod-parity-harness.md).
+        run: node scripts/prod-parity-repro.mjs

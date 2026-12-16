@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Native Self-Test</title>
+    <style>
+        /* Theme-neutral: readable in both ChatOSS themes (default light per AGENTS.md). */
+        :root {
+            color-scheme: light dark;
+            --bg: #ffffff; --fg: #1a1a1a; --muted: #6b7280;
+            --card: #f6f7f9; --border: #e4e6eb;
+            --pass: #16a34a; --fail: #dc2626; --skip: #9ca3af; --run: #d97706;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #141414; --fg: #ededed; --muted: #9aa0a6;
+                --card: #1e1e1e; --border: #2c2c2c;
+                --pass: #4ade80; --fail: #f87171; --skip: #6b7280; --run: #fbbf24;
+            }
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; padding: 24px;
+            font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+            background: var(--bg); color: var(--fg);
+        }
+        header { margin-bottom: 16px; }
+        h1 { margin: 0 0 4px; font-size: 20px; }
+        .sub { color: var(--muted); font-size: 13px; }
+        .summary {
+            display: inline-flex; gap: 14px; margin: 14px 0 18px; padding: 8px 14px;
+            border: 1px solid var(--border); border-radius: 10px; background: var(--card);
+            font-variant-numeric: tabular-nums;
+        }
+        .summary b { font-weight: 650; }
+        .group-head {
+            margin: 22px 0 8px; font-size: 12px; letter-spacing: 0.05em;
+            text-transform: uppercase; color: var(--muted);
+        }
+        ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+        li {
+            display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: start;
+            padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card);
+        }
+        .badge {
+            font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-align: center;
+            padding: 3px 0; border-radius: 6px; border: 1px solid currentColor;
+        }
+        .badge.pass { color: var(--pass); }
+        .badge.fail { color: var(--fail); }
+        .badge.skip { color: var(--skip); }
+        .badge.run  { color: var(--run); }
+        .name { font-weight: 600; }
+        .detail { color: var(--muted); font-size: 13px; margin-top: 2px; white-space: pre-wrap; word-break: break-word; }
+        .detail.err { color: var(--fail); }
+        button {
+            font: inherit; font-weight: 600; cursor: pointer;
+            padding: 8px 16px; border-radius: 9px; border: 1px solid var(--border);
+            background: var(--fg); color: var(--bg);
+        }
+        button:disabled { opacity: 0.5; cursor: default; }
+        .phase1 { margin: 8px 0 4px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+        .phase1 .group-head { margin-top: 0; }
+        .phase1-note { margin: 0 0 10px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+        .phase1-actions { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+        .embed-box {
+            margin-top: 10px; height: 360px; border: 2px dashed var(--border);
+            border-radius: 10px; display: flex; align-items: center; justify-content: center;
+            color: var(--muted); font-size: 13px;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>ChatOSS Native Self-Test</h1>
+        <div class="sub">
+            Verifies native capabilities inside the packaged app. One check per capability —
+            this grows as the native-surfaces program lands them.
+        </div>
+    </header>
+
+    <div class="summary" id="summary">Running…</div>
+    <div><button id="rerun" disabled>Re-run checks</button></div>
+
+    <div class="phase1">
+        <div class="group-head">Phase 1 — embedded web view (interactive)</div>
+        <p class="phase1-note">
+            Click Embed: a REAL web page should fill the dashed box below <em>exactly</em>
+            (increment 2 positions the view to the box and keeps it glued when you scroll/resize the
+            window — try scrolling with it open). Navigate loads example.com (on the allowlist). Then Close.
+        </p>
+        <div class="phase1-actions">
+            <button id="embed">Embed in the box</button>
+            <button id="navBtn" disabled>Navigate → example.com</button>
+            <button id="closeEmbed" disabled>Close embedded view</button>
+        </div>
+        <div class="detail" id="embedStatus"></div>
+        <div id="embedBox" class="embed-box">the embedded web view mounts here</div>
+    </div>
+
+    <div class="phase1">
+        <div class="group-head">Global shortcut (interactive)</div>
+        <p class="phase1-note">
+            Click Register (approve the prompt), then press <b>⌘⇧K</b> anywhere — even in another app, or with
+            ChatOSS in the background. The counter should tick up on each press. Click Unregister to release it.
+        </p>
+        <div class="phase1-actions">
+            <button id="scReg">Register ⌘⇧K</button>
+            <button id="scUnreg" disabled>Unregister</button>
+        </div>
+        <div class="detail" id="scStatus"></div>
+    </div>
+
+    <div class="phase1">
+        <div class="group-head">Open external (interactive)</div>
+        <p class="phase1-note">
+            Hand a URL to your default browser / mail app. Only <b>example.com</b> (on this app's
+            openExternalAllowlist) and <b>mailto:</b> work; file:// and other hosts are refused (see the
+            "Open-external" check below).
+        </p>
+        <div class="phase1-actions">
+            <button id="oeWeb">Open example.com</button>
+            <button id="oeMail">Open mailto:</button>
+        </div>
+        <div class="detail" id="oeStatus"></div>
+    </div>
+
+    <div class="phase1">
+        <div class="group-head">Background task (interactive — runs while closed)</div>
+        <p class="phase1-note">
+            This app declares a background task (<b>bg-tick</b>, every 5 min) that bumps a saved counter.
+            Shortly after you enable it, ChatOSS asks permission once, then fires it — and again on its interval.
+            <b>To prove it runs while closed:</b> note the count, <b>close this window</b> (leave ChatOSS running),
+            wait for the next fire (~5 min), reopen this app, and click Refresh — the count should have gone up
+            even though the window was shut.
+        </p>
+        <div class="phase1-actions">
+            <button id="bgRefresh">Refresh count</button>
+        </div>
+        <div class="detail" id="bgStatus">count: …</div>
+    </div>
+
+    <div class="group-head">Bridge foundations</div>
+    <ul id="core"></ul>
+
+    <div class="group-head">Native capabilities</div>
+    <ul id="native"></ul>
+
+    <script>
+        // ── Tiny check runner ──────────────────────────────────────────────
+        // A check returns a detail string on PASS, throws Error on FAIL, or
+        // returns SKIP(reason) to mark it not-applicable in this build.
+        const SKIP = (reason) => ({ __skip: true, reason: reason || 'not available' });
+
+        // ── Background task (Phase 3) ──────────────────────────────────────
+        // Register the handler ASAP: the host fires it HEADLESS (this same page,
+        // mounted offscreen) when the declared 'bg-tick' task is due — even with
+        // this window closed. It bumps a saved counter so a later reopen proves it
+        // ran while shut. Registered in every mount (visible + headless); the host
+        // only invokes it in headless runs.
+        const BG_KEY = 'selftest.background';
+        async function bumpBackground(taskId) {
+            const prev = (await window.chatoss.scopedData.get(BG_KEY)) || {};
+            await window.chatoss.scopedData.set(BG_KEY, {
+                count: (typeof prev.count === 'number' ? prev.count : 0) + 1,
+                lastRunAt: Date.now(),
+                lastTaskId: taskId,
+            });
+        }
+        if (window.chatoss.background && window.chatoss.background.onTask) {
+            window.chatoss.background.onTask(bumpBackground);
+        }
+
+        const CORE_CHECKS = [
+            ['window.chatoss bridge present', async () => {
+                if (!window.chatoss) throw new Error('window.chatoss is undefined — not running inside ChatOSS.');
+                if (window.chatoss.v1 !== 'chatoss.v1') throw new Error('unexpected bridge version: ' + window.chatoss.v1);
+                return 'v1 = ' + window.chatoss.v1;
+            }],
+            ['manifest.get()', async () => {
+                const m = await window.chatoss.manifest.get();
+                if (!m || !m.id) throw new Error('manifest missing or has no id');
+                return 'id=' + m.id + '  v' + m.version + '  caps=[' + (m.capabilities || []).join(', ') + ']';
+            }],
+            ['scopedData round-trip (set / get / delete)', async () => {
+                const key = 'selftest.scratch';
+                const value = { at: 'now', n: 42, nested: { ok: true } };
+                await window.chatoss.scopedData.set(key, value);
+                const got = await window.chatoss.scopedData.get(key);
+                if (!got || got.n !== 42 || !got.nested || got.nested.ok !== true) {
+                    throw new Error('read back ' + JSON.stringify(got) + ', expected n=42/nested.ok=true');
+                }
+                await window.chatoss.scopedData.delete(key);
+                const after = await window.chatoss.scopedData.get(key);
+                if (after !== null && after !== undefined) throw new Error('delete failed — still ' + JSON.stringify(after));
+                return 'set → get → delete OK';
+            }],
+        ];
+
+        // NATIVE_CHECKS grows one entry per shipped capability. Each entry
+        // feature-detects and returns SKIP() when the capability isn't in this
+        // build or isn't declared by this app's manifest, so the harness stays
+        // green on older builds.
+        const NATIVE_CHECKS = [
+            ['Notifications — chatoss.notifications.send()', async () => {
+                if (!window.chatoss.notifications || !window.chatoss.notifications.send) {
+                    return SKIP('notifications API not in this build');
+                }
+                // Prompt-gated: this triggers the ChatOSS approval prompt the first
+                // time (approve it), then macOS may ask for notification permission.
+                const dispatched = await window.chatoss.notifications.send({
+                    title: 'ChatOSS Self-Test',
+                    body: 'If you can see this banner, notifications work. 🎉',
+                });
+                if (!dispatched) return SKIP('you denied the notification prompt');
+                return 'dispatched — check your Notification Center for the banner';
+            }],
+            ['Clipboard — write + read round-trip', async () => {
+                if (!window.chatoss.clipboard || !window.chatoss.clipboard.writeText || !window.chatoss.clipboard.readText) {
+                    return SKIP('clipboard API not in this build');
+                }
+                // Clipboard is SILENT now (no prompts) — this writes a unique
+                // sentinel and reads it back to prove the round-trip. It overwrites
+                // whatever is on your clipboard. To test the per-app toggle: open
+                // this app's Permissions (gear in the Apps sidebar), turn clipboard
+                // off, and re-run — the call should be refused (FAIL).
+                const sentinel = 'ChatOSS clipboard self-test ' + Date.now();
+                const wrote = await window.chatoss.clipboard.writeText(sentinel);
+                if (!wrote) return SKIP('you denied the clipboard-write prompt');
+                const readBack = await window.chatoss.clipboard.readText();
+                if (readBack === null) return SKIP('you denied the clipboard-read prompt');
+                if (readBack !== sentinel) {
+                    throw new Error('read back ' + JSON.stringify(readBack) + ', expected the sentinel just written');
+                }
+                return 'wrote + read back the same sentinel (your clipboard now holds it)';
+            }],
+            ['Host HTTP — allowlisted fetch (example.com)', async () => {
+                if (!window.chatoss.http || !window.chatoss.http.request) return SKIP('http API not in this build');
+                const res = await window.chatoss.http.request({ url: 'https://example.com/' });
+                if (!res || res.status !== 200) throw new Error('expected status 200, got ' + (res && res.status));
+                if (!/Example Domain/i.test(res.body || '')) throw new Error('body did not contain "Example Domain"');
+                return 'GET example.com → 200, ' + (res.body || '').length + ' bytes (no CORS)';
+            }],
+            ['Host HTTP — off-allowlist host refused', async () => {
+                if (!window.chatoss.http || !window.chatoss.http.request) return SKIP('http API not in this build');
+                // example.org is NOT on this app's httpAllowlist → the request must be refused.
+                let blocked = false, why = '';
+                try { await window.chatoss.http.request({ url: 'https://example.org/' }); }
+                catch (e) { blocked = true; why = (e && e.message) || String(e); }
+                if (!blocked) throw new Error('SECURITY FAIL: a non-allowlisted host was reached!');
+                return 'correctly refused (' + why + ')';
+            }],
+            ['Host HTTP — SSRF guard blocks localhost', async () => {
+                if (!window.chatoss.http || !window.chatoss.http.request) return SKIP('http API not in this build');
+                // localhost IS on this app's httpAllowlist, so this isolates the Rust
+                // SSRF guard: it must refuse an allowlisted host that resolves to 127.0.0.1.
+                let blocked = false, why = '';
+                try { await window.chatoss.http.request({ url: 'http://localhost/' }); }
+                catch (e) { blocked = true; why = (e && e.message) || String(e); }
+                if (!blocked) throw new Error('SECURITY FAIL: localhost was reached despite the SSRF guard!');
+                return 'correctly refused (' + why + ')';
+            }],
+            ['Open-external — file:// and off-allowlist refused', async () => {
+                if (!window.chatoss.openExternal || !window.chatoss.openExternal.open) {
+                    return SKIP('openExternal API not in this build');
+                }
+                // Neither should launch anything — both must be refused up front.
+                let fileBlocked = false, offBlocked = false;
+                try { await window.chatoss.openExternal.open('file:///etc/passwd'); } catch (e) { fileBlocked = true; }
+                try { await window.chatoss.openExternal.open('https://example.org/'); } catch (e) { offBlocked = true; }
+                if (!fileBlocked) throw new Error('SECURITY FAIL: a file:// URL was not refused!');
+                if (!offBlocked) throw new Error('SECURITY FAIL: an off-allowlist host was not refused!');
+                return 'file:// and off-allowlist both refused (only listed http/https + mailto open)';
+            }],
+            ['Background — chatoss.background.onTask registers', async () => {
+                if (!window.chatoss.background || !window.chatoss.background.onTask) {
+                    return SKIP('background API not in this build');
+                }
+                // Registering must not throw. The REAL proof is the interactive
+                // counter above — it fires headless while this window is closed.
+                window.chatoss.background.onTask(bumpBackground);
+                const v = (await window.chatoss.scopedData.get(BG_KEY)) || {};
+                const count = typeof v.count === 'number' ? v.count : 0;
+                return 'handler registered; ' + count + ' background run(s) recorded so far';
+            }],
+            // ── Added as capabilities land ──────────────────────────────────
+            // (Phase 3 background exec landing now — Phase 4 multi-window needs a design doc.)
+        ];
+
+        // ── Rendering ──────────────────────────────────────────────────────
+        let counts = { pass: 0, fail: 0, skip: 0 };
+
+        function row(listEl, name) {
+            const li = document.createElement('li');
+            const badge = document.createElement('div');
+            badge.className = 'badge run';
+            badge.textContent = 'RUN';
+            const body = document.createElement('div');
+            const nm = document.createElement('div');
+            nm.className = 'name';
+            nm.textContent = name;
+            const detail = document.createElement('div');
+            detail.className = 'detail';
+            body.appendChild(nm);
+            body.appendChild(detail);
+            li.appendChild(badge);
+            li.appendChild(body);
+            listEl.appendChild(li);
+            return { badge, detail };
+        }
+
+        async function runCheck(listEl, name, fn) {
+            const { badge, detail } = row(listEl, name);
+            try {
+                const result = await fn();
+                if (result && result.__skip) {
+                    badge.className = 'badge skip';
+                    badge.textContent = 'SKIP';
+                    detail.textContent = result.reason;
+                    counts.skip++;
+                } else {
+                    badge.className = 'badge pass';
+                    badge.textContent = 'PASS';
+                    detail.textContent = typeof result === 'string' ? result : 'ok';
+                    counts.pass++;
+                }
+            } catch (err) {
+                badge.className = 'badge fail';
+                badge.textContent = 'FAIL';
+                detail.className = 'detail err';
+                detail.textContent = (err && err.message) ? err.message : String(err);
+                counts.fail++;
+            }
+            renderSummary();
+        }
+
+        function renderSummary() {
+            const s = document.getElementById('summary');
+            s.innerHTML =
+                '<span><b>' + counts.pass + '</b> pass</span>' +
+                '<span style="color:var(--fail)"><b>' + counts.fail + '</b> fail</span>' +
+                '<span style="color:var(--skip)"><b>' + counts.skip + '</b> skip</span>';
+        }
+
+        async function runAll() {
+            counts = { pass: 0, fail: 0, skip: 0 };
+            document.getElementById('core').innerHTML = '';
+            document.getElementById('native').innerHTML = '';
+            document.getElementById('rerun').disabled = true;
+            for (const [name, fn] of CORE_CHECKS) await runCheck(document.getElementById('core'), name, fn);
+            for (const [name, fn] of NATIVE_CHECKS) await runCheck(document.getElementById('native'), name, fn);
+            document.getElementById('rerun').disabled = false;
+        }
+
+        document.getElementById('rerun').addEventListener('click', runAll);
+
+        // Phase 1 — interactive embedded-web-view test (mount + glue + navigate).
+        let mountHandle = null;
+        const embedBtn = document.getElementById('embed');
+        const navBtn = document.getElementById('navBtn');
+        const closeEmbedBtn = document.getElementById('closeEmbed');
+        const embedStatus = document.getElementById('embedStatus');
+        const embedBox = document.getElementById('embedBox');
+        embedBtn.addEventListener('click', async () => {
+            embedStatus.className = 'detail';
+            embedStatus.textContent = 'embedding…';
+            embedBtn.disabled = true;
+            try {
+                if (!window.chatoss.webview || !window.chatoss.webview.mount) {
+                    throw new Error('webview.mount not in this build');
+                }
+                mountHandle = window.chatoss.webview.mount(embedBox, {
+                    url: 'https://en.wikipedia.org/wiki/Web_browser',
+                });
+                const res = await mountHandle.ready;
+                embedStatus.textContent =
+                    'embedded (id ' + (res && res.id) + ') — the page should fill the dashed box. Scroll to test glue.';
+                navBtn.disabled = false;
+                closeEmbedBtn.disabled = false;
+            } catch (err) {
+                embedStatus.className = 'detail err';
+                embedStatus.textContent = 'embed failed: ' + ((err && err.message) || err);
+                embedBtn.disabled = false;
+            }
+        });
+        navBtn.addEventListener('click', async () => {
+            try {
+                await mountHandle.navigate('https://example.com');
+                embedStatus.className = 'detail';
+                embedStatus.textContent = 'navigated → example.com (should now show the Example Domain page).';
+            } catch (err) {
+                embedStatus.className = 'detail err';
+                embedStatus.textContent = 'navigate failed: ' + ((err && err.message) || err);
+            }
+        });
+        closeEmbedBtn.addEventListener('click', async () => {
+            try {
+                if (mountHandle) await mountHandle.close();
+                embedStatus.className = 'detail';
+                embedStatus.textContent = 'closed.';
+            } catch (err) {
+                embedStatus.className = 'detail err';
+                embedStatus.textContent = 'close failed: ' + ((err && err.message) || err);
+            }
+            mountHandle = null;
+            navBtn.disabled = true;
+            closeEmbedBtn.disabled = true;
+            embedBtn.disabled = false;
+        });
+
+        // Global shortcut — interactive (register → fire on keypress → unregister).
+        let scFires = 0;
+        const scReg = document.getElementById('scReg');
+        const scUnreg = document.getElementById('scUnreg');
+        const scStatus = document.getElementById('scStatus');
+        scReg.addEventListener('click', async () => {
+            scReg.disabled = true;
+            scStatus.className = 'detail';
+            scStatus.textContent = 'registering… (approve the prompt)';
+            try {
+                if (!window.chatoss.shortcuts || !window.chatoss.shortcuts.register) {
+                    throw new Error('shortcuts API not in this build');
+                }
+                const ok = await window.chatoss.shortcuts.register('CmdOrCtrl+Shift+K', () => {
+                    scFires++;
+                    scStatus.className = 'detail';
+                    scStatus.textContent = '⌘⇧K fired ' + scFires + ' time' + (scFires === 1 ? '' : 's') + ' — it works!';
+                });
+                if (!ok) {
+                    scStatus.textContent = 'you denied the prompt (or it is turned off in Permissions).';
+                    scReg.disabled = false;
+                    return;
+                }
+                scStatus.textContent = 'registered — now press ⌘⇧K (anywhere).';
+                scUnreg.disabled = false;
+            } catch (err) {
+                scStatus.className = 'detail err';
+                scStatus.textContent = 'register failed: ' + ((err && err.message) || err);
+                scReg.disabled = false;
+            }
+        });
+        scUnreg.addEventListener('click', async () => {
+            try { await window.chatoss.shortcuts.unregister('CmdOrCtrl+Shift+K'); } catch (e) { /* ignore */ }
+            scStatus.className = 'detail';
+            scStatus.textContent = 'unregistered.';
+            scUnreg.disabled = true;
+            scReg.disabled = false;
+        });
+
+        // Open external — interactive (launches the default browser / mail client).
+        const oeWeb = document.getElementById('oeWeb');
+        const oeMail = document.getElementById('oeMail');
+        const oeStatus = document.getElementById('oeStatus');
+        oeWeb.addEventListener('click', async () => {
+            oeStatus.className = 'detail';
+            oeStatus.textContent = 'opening…';
+            try {
+                await window.chatoss.openExternal.open('https://example.com');
+                oeStatus.textContent = 'opened example.com in your default browser.';
+            } catch (err) {
+                oeStatus.className = 'detail err';
+                oeStatus.textContent = 'failed: ' + ((err && err.message) || err);
+            }
+        });
+        oeMail.addEventListener('click', async () => {
+            oeStatus.className = 'detail';
+            oeStatus.textContent = 'opening…';
+            try {
+                await window.chatoss.openExternal.open('mailto:hello@example.com?subject=ChatOSS%20self-test');
+                oeStatus.textContent = 'opened your mail composer.';
+            } catch (err) {
+                oeStatus.className = 'detail err';
+                oeStatus.textContent = 'failed: ' + ((err && err.message) || err);
+            }
+        });
+
+        // Background task — read the counter the headless runs bump (see bumpBackground).
+        const bgStatus = document.getElementById('bgStatus');
+        const bgRefresh = document.getElementById('bgRefresh');
+        async function refreshBg() {
+            if (!window.chatoss.background || !window.chatoss.background.onTask) {
+                bgStatus.className = 'detail';
+                bgStatus.textContent = 'background API not in this build.';
+                return;
+            }
+            try {
+                const v = (await window.chatoss.scopedData.get(BG_KEY)) || {};
+                const count = typeof v.count === 'number' ? v.count : 0;
+                const when = v.lastRunAt ? new Date(v.lastRunAt).toLocaleTimeString() : 'never';
+                bgStatus.className = 'detail';
+                bgStatus.textContent = 'background runs: ' + count + ' · last: ' + when;
+            } catch (err) {
+                bgStatus.className = 'detail err';
+                bgStatus.textContent = 'read failed: ' + ((err && err.message) || err);
+            }
+        }
+        bgRefresh.addEventListener('click', refreshBg);
+
+        // The WHOLE app boots for each HEADLESS background run (no window). The
+        // checks have side effects (notifications, clipboard writes, http), so
+        // they must run only in a VISIBLE mount — a background fire must do its
+        // task (bumpBackground, registered above) and nothing else.
+        (async function boot() {
+            var headless = false;
+            try {
+                headless = await window.chatoss.background.isHeadlessRun();
+            } catch (e) {
+                // older build without the API (the proxy rejects) → visible
+            }
+            if (headless) return;
+            refreshBg();
+            runAll();
+        })();
+    </script>
+</body>
+</html>

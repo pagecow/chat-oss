@@ -1,0 +1,47 @@
+{
+  "format": "chatoss-cli-boot-stream-v1",
+  "cli": "opencode",
+  "cliVersion": "1.18.25 (2026-09-01 hunt capture)",
+  "variant": "wedged-session",
+  "capturedAt": "2026-09-01T00:00:00Z",
+  "captureDurationMs": 0,
+  "cols": 120,
+  "rows": 34,
+  "command": "chatoss launch opencode (session c213b5bd-0d14-4399-8268-5b678fc4397e)",
+  "cwd": "worktree launch-investigate-commit-branding",
+  "shell": null,
+  "authPresent": true,
+  "exitCode": null,
+  "queryRepliesSent": 0,
+  "notes": "THE HUNT FIXTURE. The first seven output chunks \u2014 byte for byte, at the original chunk boundaries \u2014 of the real `chatoss launch opencode` session spawned by the live app on 2026-09-01 (session c213b5bd-0d14-4399-8268-5b678fc4397e, model glm-5.3-flash:cloud). This is the stream whose DECRQM queries (chunk 1: ?1016$p ?2027$p ?2031$p ?1004$p ?2004$p ?2026$p ?u) wedged the production terminal: the esbuild dead-store defect made xterm's requestMode() throw ReferenceError on every query, the write callback never fired, and the write queue wedged for the life of the terminal. Replaying THIS fixture through the built bundle is the exact test that would have caught the bug before any user saw it. Chunks are base64 exactly as persisted to blobs/terminal-<id>; see src/lib/launchStuckSession.test.ts and docs/opencode-terminal-freeze-postmortem.md.",
+  "chunks": [
+    {
+      "b64": "Y2hhdG9zczogbGF1bmNoaW5nIC9Vc2Vycy90aGV0am1jY2FydHkvLm9wZW5jb2RlL2Jpbi9vcGVuY29kZSB0aHJvdWdoIENoYXRPU1MgKG1vZGVsOiBnbG0tNS4zLWZsYXNoOmNsb3VkKQ0K",
+      "tMs": 0
+    },
+    {
+      "b64": "G1s/MjAzMWgbXTEwOz8HG10xMTs/BxtbPjBxG1s/MjVsG1tzG1s2bhtQK3E0ZDczG1wbWz8xMDE2JHAbWz8yMDI3JHAbWz8yMDMxJHAbWz8xMDA0JHAbWz8yMDA0JHAbWz8yMDI2JHAbWz91G105OTtpPW9wZW50dWktbm90aWZpY2F0aW9uczpwPT87G1wbXTEzMzc7Q2FwYWJpbGl0aWVzG1wbW0gbXTY2O3c9MTsgG1wbWzZuG1tIG102NjtzPTI7IBtcG1s2bhtbdQ==",
+      "tMs": 0
+    },
+    {
+      "b64": "G1tzG1s/MTA0OWgbWz40OzFtG1s/MjAyN2gbWz8yMDA0aA==",
+      "tMs": 0
+    },
+    {
+      "b64": "G1s/MTAwMGgbWz8xMDAyaBtbPzEwMDNoG1s/MTAwNmgbWzE0dA==",
+      "tMs": 0
+    },
+    {
+      "b64": "G100OzA7Pwc=",
+      "tMs": 0
+    },
+    {
+      "b64": "G19HaT0zMTMzNyxzPTEsdj0xLGE9cSx0PWQsZj0yNDtBQUFBG1wbW2MbWz8yMDI3aBtbPzIwMDRo",
+      "tMs": 0
+    },
+    {
+      "b64": "G1s/MjAyNmgbWz8yNWwbWzE7MUgbWzM4OzU7MTVtG1s0OW0gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIBtbMjsxSBtbMzg7NTsxNW0bWzQ5bSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgG1szOzFIG1szODs1OzE1bRtbNDltICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAbWzQ7MUgbWzM4OzU7MTVtG1s0OW0gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIBtbNTsxSBtbMzg7NTsxNW0bWzQ5bSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgG1s2OzFIG1szODs1OzE1bRtbNDltICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAbWzc7MUgbWzM4OzU7MTVtG1s0OW0gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "tMs": 0
+    }
+  ]
+}

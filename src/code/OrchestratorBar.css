@@ -1,0 +1,664 @@
+/* OrchestratorBar — the Orchestrate-mode visual, pinned to the shell's TOP-RIGHT
+   corner (beside the editor-panel toggle / above the task chips) so it stays out of
+   the chat column. A compact orchestrator pill at the corner with its sub-agents
+   fanning out beneath as an animated node-link tree.
+
+   Theming: uses ONLY the app's real design tokens (--surface/--elevated/--text/
+   --muted/--faint/--border/--blue/--green/--amber/--danger), which are defined for
+   both light and [data-theme="dark"]. Never the undefined --bg-card/--bg-elevated
+   that rendered the nodes as unreadable white boxes in dark mode. */
+
+.orchestrator-bar {
+    position: absolute;
+    /* Drop below the shell's top-right corner cluster (.code-window-controls-right
+       sits at top:5px and the .code-chat-titlebar is 38px tall) so the orchestrator
+       pill never overlaps the "Copy chat" / "+ New task" buttons. 44px clears the
+       titlebar; the sidebar-collapsed rule bumps it further (titlebar → 50px). */
+    top: 44px;
+    right: 10px;
+    z-index: 26; /* above the chat thread + task chips (25) so nodes stay clickable */
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    pointer-events: none; /* click-through container; only the nodes capture clicks */
+    width: 330px;
+    max-width: min(84vw, 360px);
+    font-family: var(--sans);
+
+    /* 🔴 THE BLEED FIX. Bound the whole card to the chat pane (.code-chat-pane is
+       position:relative, so 100% is that pane's height) minus this bar's own top
+       offset and a bottom margin. Nothing inside can then extend past the window,
+       no matter how many sub-agents there are or how long the transcript is — which
+       a `vh` cap on the transcript alone could never guarantee, because it knew
+       nothing about the 44px offset or the node rows stacked above it. */
+    max-height: calc(100% - 44px - 14px);
+    min-height: 0;
+
+    /* Theme-aware glass. The card floats over live chat text, so it needs real
+       opacity + a blur to stay readable — the old scattered chips let paragraphs
+       show through between them. Both themes are defined; --orch-glass-solid is the
+       opaque stop used by the list's edge fades (a gradient to a translucent color
+       would ghost). */
+    --orch-glass: rgba(255, 255, 255, 0.78);
+    --orch-glass-solid: #ffffff;
+}
+
+:root[data-theme='dark'] .orchestrator-bar {
+    --orch-glass: rgba(24, 24, 24, 0.78);
+    --orch-glass-solid: #181818;
+}
+
+/* The card surface. Children are laid out in one flex column that shares this
+   bounded height: header (fixed) → node list (shrinks + scrolls) → transcript
+   (grows, scrolls internally). */
+.orchestrator-bar > .orch-card {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    gap: 10px;
+    padding: 10px;
+    border-radius: 16px;
+    border: 1px solid var(--border-strong);
+    background: var(--orch-glass);
+    -webkit-backdrop-filter: blur(22px) saturate(150%);
+    backdrop-filter: blur(22px) saturate(150%);
+    box-shadow: var(--shadow);
+    pointer-events: auto;
+    /* Hard guarantee for the layout invariant: even if some future min-height sum
+       exceeds the card's cap, content is clipped here rather than bleeding off the
+       bottom of the window. The list and the transcript both scroll internally, so
+       nothing is unreachable. */
+    overflow: hidden;
+}
+
+/* No blur support (or forced-transparency off): fall back to the opaque token so
+   the card is never a see-through smear over chat text. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .orchestrator-bar > .orch-card {
+        background: var(--orch-glass-solid);
+    }
+}
+
+/* When the sidebar is collapsed the chat track becomes the leftmost column and the
+   titlebar grows to 50px, so push the pill down to clear it. */
+.code-shell--sidebar-collapsed .orchestrator-bar {
+    top: 56px;
+}
+
+/* When the right drawer is OPEN the corner cluster moves left (the toggle slides
+   over the drawer) and the bar should stay over the chat track, tucked just left of
+   the drawer. Keep the same vertical drop. */
+.code-shell--right-open .orchestrator-bar {
+    right: 12px;
+}
+
+.orchestrator-bar > * {
+    pointer-events: auto;
+}
+
+/* ── Orchestrator pill (the top node) ─────────────────────────────────────── */
+
+/* Header row — pinned; never shrinks or scrolls. */
+.orch-root-row {
+    display: flex;
+    justify-content: stretch;
+    flex: 0 0 auto;
+}
+
+.orch-node {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border-strong);
+    background: var(--elevated);
+    color: var(--text);
+    box-shadow: var(--composer-shadow);
+    max-width: 100%;
+    font: inherit;
+    text-align: left;
+}
+
+.orch-node--root {
+    background: var(--surface);
+    border-color: var(--border-strong);
+    position: relative;
+    overflow: hidden;
+    /* Span the card so the header reads as a title bar, not a floating pill. */
+    width: 100%;
+    box-sizing: border-box;
+}
+
+/* A subtle accent tint on the root pill so it reads as the "conductor". */
+.orch-node--root::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--blue) 12%, transparent), transparent 60%);
+    pointer-events: none;
+}
+
+.orch-node--root > * {
+    position: relative;
+}
+
+.orch-node--root[data-status='running'] .orch-node-glyph { color: var(--blue); }
+.orch-node--root[data-status='awaiting'] .orch-node-glyph { color: var(--amber); }
+.orch-node--root[data-status='done'] .orch-node-glyph { color: var(--muted); }
+
+/* ── Sub-agent nodes ──────────────────────────────────────────────────────── */
+
+.orch-node--sub {
+    cursor: pointer;
+    width: 100%; /* fill the .orch-sub-wrap column */
+    min-width: 0;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+    animation: orch-node-in 0.22s ease backwards;
+    /* Now a div wrapping .orch-node-main + .orch-node-stop — keep the node's
+       inline-flex layout so the stop button sits at the right edge. */
+    display: inline-flex;
+    align-items: stretch;
+}
+
+/* The main clickable body (selects the sub-agent / opens its transcript). */
+.orch-node-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 auto;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    padding: 6px 8px 6px 10px;
+    cursor: pointer;
+}
+
+.orch-node--sub:hover {
+    border-color: var(--blue);
+    box-shadow: var(--shadow);
+}
+
+.orch-node--sub.is-selected {
+    border-color: var(--blue);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--blue) 32%, transparent);
+}
+
+/* Stop button — a compact × at the right edge of a running/awaiting node. */
+.orch-node-stop {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    margin: 4px 4px 4px 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--faint);
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease;
+}
+
+.orch-node-stop:hover {
+    background: color-mix(in srgb, var(--danger) 14%, transparent);
+    color: var(--danger);
+}
+
+/* New nodes animate in below the tree. */
+@keyframes orch-node-in {
+    from { opacity: 0; transform: translateY(-6px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.orch-node-glyph {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    color: var(--blue);
+}
+
+/* Status-driven glyph color (sub-agents). */
+.orch-node--sub[data-status='awaiting'] .orch-node-glyph { color: var(--amber); }
+.orch-node--sub[data-status='done'] .orch-node-glyph { color: var(--green); }
+.orch-node--sub[data-status='failed'] .orch-node-glyph { color: var(--danger); }
+.orch-node--sub[data-status='stopped'] .orch-node-glyph { color: var(--faint); }
+
+.orch-node-label {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+
+/* No max-width: the column is full-width now, so let the flex parent's min-width:0
+   do the ellipsis work. The old 130px cap truncated every task to "Fix orchestra…",
+   which made three sub-agents indistinguishable — the exact thing this panel exists
+   to show. Titles wrap to a second line before they truncate. */
+.orch-node-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+
+.orch-node-model {
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+}
+
+.orch-node-open {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--faint);
+    flex: 0 0 auto;
+}
+
+/* ── The collapse/expand toggle on the pill ───────────────────────────────── */
+
+.orch-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: 2px;
+    padding: 2px 6px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 11px;
+    transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.orch-toggle:hover {
+    border-color: var(--blue);
+    color: var(--text);
+}
+
+.orch-toggle-count {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+}
+
+.orch-toggle-count.is-live {
+    color: var(--blue);
+}
+
+.orch-chevron {
+    transition: transform 0.15s ease;
+}
+
+.orch-chevron.is-up {
+    transform: rotate(180deg);
+}
+
+/* ── The sub-agent tree (edges + node row) ────────────────────────────────── */
+
+/* The tree region: node list + transcript, sharing the card's remaining height.
+   min-height: 0 is load-bearing — without it a flex child refuses to shrink below
+   its content size and the transcript would push out of the card again. */
+.orch-tree {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
+    gap: 10px;
+}
+
+/* ── The sub-agent list ───────────────────────────────────────────────────────
+   A single full-width column. One node per row (not two): at 168px a task title
+   truncated to "Fix orchestra…" / "Fix conversa…" is unreadable, and telling three
+   sub-agents apart is the whole point of this panel. Full width fits ~40 chars.
+
+   🔴 This scroll box is sized by FLEX, never a fixed max-height. `flex: 0 1 auto` +
+   `min-height: 0` lets it use every pixel the transcript panel doesn't need and
+   scroll only past that — so with a handful of sub-agents there is no scrollbar at
+   all, and with twenty the list scrolls while the transcript keeps its floor. The
+   previous `max-height: 214px` cut rows mid-height regardless of available room. */
+.orch-subs {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    /* Reserve the scrollbar gutter permanently so nodes don't reflow (and titles
+       don't re-truncate) the moment the list becomes scrollable. Styling
+       ::-webkit-scrollbar below forces a CLASSIC space-taking scrollbar rather than
+       macOS's overlay one, so without this the row width would jump by 8px the
+       instant a 5th sub-agent spawned.
+       NB: scrollbar-gutter needs Safari 18.2+. On an older WKWebView it is simply
+       ignored and the list narrows by 8px when it becomes scrollable — a cosmetic
+       shift, not a layout break, because the column is one node per row now. (The
+       old two-per-row layout is exactly what this class of 8px loss broke: the
+       budget was exactly 2x168+10=346px, so losing the gutter silently collapsed
+       it to one per row.) */
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--muted) 55%, transparent) transparent;
+    /* Room for the spine + elbow ticks drawn by .orch-sub-wrap::before/::after. */
+    padding-left: 18px;
+}
+
+.orch-subs::-webkit-scrollbar {
+    width: 8px;
+}
+
+.orch-subs::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.orch-subs::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--muted) 45%, transparent);
+    border-radius: 999px;
+    /* Inset the thumb so it reads as a hairline, not a chunky bar. */
+    border: 2px solid transparent;
+    background-clip: content-box;
+}
+
+.orch-subs::-webkit-scrollbar-thumb:hover {
+    background: var(--muted);
+    background-clip: content-box;
+}
+
+/* Non-scrolling wrapper: hosts the edge fades. They must live on an element that
+   does NOT scroll — an absolutely-positioned child of the scroll box itself would
+   scroll away with the content. */
+.orch-subs-wrap {
+    position: relative;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    /* Share the card's height budget with the transcript panel. */
+    flex: 0 1 auto;
+    min-height: 0;
+}
+
+/* NB: the list deliberately keeps `flex: 0 1 auto` (above) even when a transcript
+   is open — it must be able to YIELD space. Two things were tried here and both
+   were worse, so don't reach for either again:
+     • `max-height: <pct>` — does not resolve. `.orch-tree`'s height comes from a
+       flex layout inside a card sized by `max-height` (not a fixed height), so the
+       containing block is indefinite and the percentage computes to `none`.
+     • `flex-shrink: 0` on the list — with the cap gone the list then took its full
+       content height and pushed the transcript out of the card entirely.
+   The whole fix lives on `.orch-sub-panel`'s flex-basis instead. */
+
+.orch-subs-wrap::before,
+.orch-subs-wrap::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 18px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.18s ease;
+    z-index: 2;
+}
+
+.orch-subs-wrap::before {
+    top: 0;
+    background: linear-gradient(to bottom, var(--orch-glass-solid), transparent);
+}
+
+.orch-subs-wrap::after {
+    bottom: 0;
+    background: linear-gradient(to top, var(--orch-glass-solid), transparent);
+}
+
+/* Each fade appears only when that side genuinely has hidden rows, so the list
+   never looks clipped when it isn't. */
+.orch-subs-wrap.has-top::before { opacity: 1; }
+.orch-subs-wrap.has-bottom::after { opacity: 1; }
+
+/* ── Tree edges, in pure CSS ──────────────────────────────────────────────────
+   A vertical spine down the left gutter with a rounded elbow into each node. This
+   replaces a measured SVG (getBoundingClientRect on every node inside a
+   ResizeObserver) — same visual, no layout thrash, and it survives scrolling. */
+.orch-sub-wrap {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+}
+
+/* The spine segment. Each row draws its own piece; `bottom: -8px` bridges the
+   list's 8px row-gap so consecutive pieces join into ONE continuous line instead
+   of a dashed-looking ladder. The LAST row stops at its elbow, closing the tree. */
+.orch-sub-wrap::before {
+    content: '';
+    position: absolute;
+    left: -10px;
+    top: 0;
+    bottom: -8px; /* must match .orch-subs `gap` */
+    width: 1.5px;
+    /* Not --border-strong: at 1.5px that token (rgba(255,255,255,0.14) in dark) is
+       effectively invisible, and the tree read as floating elbows with no trunk.
+       --faint is a real, theme-defined line color in both modes. */
+    background: color-mix(in srgb, var(--faint) 70%, transparent);
+}
+
+.orch-sub-wrap:last-child::before {
+    bottom: auto;
+    height: 50%; /* down to the elbow, then stop */
+}
+
+/* The elbow tick: a short vertical stub + a horizontal run into the node, with a
+   rounded corner. Anchored to 50% so it always meets the node's status glyph —
+   which .orch-node-main centers vertically — no matter whether the title wrapped
+   to one line or two. A fixed pixel offset pointed at empty space on tall rows.
+   Status-colored, so the shape of the tree reads at a glance. */
+.orch-sub-wrap::after {
+    content: '';
+    position: absolute;
+    left: -10px;
+    top: calc(50% - 12px);
+    width: 11px;
+    height: 12px;
+    border-left: 1.5px solid;
+    border-bottom: 1.5px solid;
+    border-bottom-left-radius: 8px;
+    color: color-mix(in srgb, var(--faint) 70%, transparent);
+    animation: orch-edge-draw 0.35s ease backwards;
+}
+
+.orch-sub-wrap[data-status='running']::after { color: var(--blue); }
+.orch-sub-wrap[data-status='awaiting']::after { color: var(--amber); }
+.orch-sub-wrap[data-status='done']::after { color: var(--green); }
+.orch-sub-wrap[data-status='failed']::after { color: var(--danger); }
+.orch-sub-wrap[data-status='stopped']::after { color: var(--faint); }
+
+/* A live sub-agent's elbow breathes, so activity is visible without reading text. */
+.orch-sub-wrap.is-flowing::after {
+    animation: orch-edge-draw 0.35s ease backwards, orch-edge-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes orch-edge-draw {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes orch-edge-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+}
+
+/* Empty-state hint under the header. */
+.orch-empty {
+    max-width: none;
+    padding: 8px 10px;
+    border: 1px dashed var(--border-strong);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.45;
+    text-align: left;
+    pointer-events: auto;
+}
+
+/* ── Inline sub-agent transcript panel ──────────────────────────────────────
+   A single panel rendered BELOW the whole node grid (one sub-agent selected at a
+   time). Right-aligned under the nodes, full-width of the bar, so it never
+   overlaps a sibling node or lets two panels render at once. */
+/* 🔴 The live transcript. `flex: 1 1 auto` + `min-height` = "take the room the node
+   list doesn't need, but never less than this" — which is what makes the panel ALWAYS
+   fully in view. It is the card's last child and the card is bounded to the pane, so
+   its bottom edge can never leave the window.
+   Do NOT reintroduce a `vh` max-height here (the original `46vh` is exactly what bled
+   off-screen: it ignored the card's 44px offset and the node rows above it). */
+.orch-sub-panel {
+    width: 100%;
+    /* 🔴 flex-basis 0, NOT auto. With `auto` the basis is the transcript's CONTENT
+       height, and flex-shrink is distributed in proportion to basis — so a long
+       sub-agent reply out-competed the node list and crushed it (the "opens nearly
+       to the top" report). Basis 0 means the panel grows into the space the list
+       doesn't use, and its size no longer depends on how much the sub-agent wrote. */
+    flex: 1 1 0;
+    /* With basis 0 this min-height is the panel's REAL floor, and it is what forces
+       a long node list to yield — so it needs to be generous enough to read a reply
+       in, not just a header. The list keeps `flex: 0 1 auto` so it can give this up. */
+    min-height: 240px;
+    display: flex; /* bounds the inner transcript so its thread can scroll */
+    flex-direction: column;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--border-strong);
+    background: var(--elevated);
+    animation: orch-panel-in 0.2s ease backwards;
+    pointer-events: auto;
+}
+
+/* 🔴 The gray drag handle at the very TOP of the sub-agent transcript panel.
+   Click-and-hold + drag UP to grow the panel, DOWN to shrink it back to its min
+   height (240px); double-click resets to the default flex height. It is the
+   panel's FIRST child, so it spans the full width and sits flush with the top —
+   the rounded top corners (matching the panel's 12px radius) keep it reading as a
+   part of the surface, not a stuck-on widget. It is intentionally subtle (a
+   lighter gray strip) so it doesn't compete with the transcript header below it.
+   The handle does NOT itself take layout space beyond its own thin height: the
+   panel uses flex column layout, so this is flex: 0 0 auto (fixed) and the
+   transcript below it takes the rest. */
+.orch-sub-drag {
+    flex: 0 0 auto;
+    width: 100%;
+    height: 6px;
+    /* Rounded only at the top to match the panel's 12px border-radius (the bottom
+       edge meets the transcript header, so it's square there). */
+    border-radius: 12px 12px 0 0;
+    /* A lighter gray strip — subtle but visible on both light and dark. Uses the
+       border token + a slightly darker fill via color-mix so it reads as a
+       distinct grabbable region without being a hard line. */
+    background: color-mix(in srgb, var(--faint, #9b9b9b) 30%, transparent);
+    cursor: ns-resize;
+    /* Make it clearly interactive without a label: a touch target that's at least
+       a few px tall, and it sits above the transcript header. The whole strip is
+       the grab area. */
+    -webkit-user-select: none;
+    user-select: none;
+    /* Prevent the bar from being a drag-region for the OS window — it's a panel
+       resizer, not a window mover. */
+    app-region: no-drag;
+    transition: background 0.15s ease;
+}
+
+.orch-sub-drag:hover,
+.orch-sub-drag:active {
+    /* Darken slightly on hover/active so the user gets feedback that it's grabbable
+       and that the drag has started. */
+    background: color-mix(in srgb, var(--faint, #9b9b9b) 55%, transparent);
+}
+
+/* Keyboard focus (tabIndex=0) — keep it accessible without a mouse. */
+.orch-sub-drag:focus-visible {
+    outline: 2px solid var(--blue, #2563eb);
+    outline-offset: -2px;
+}
+
+@keyframes orch-panel-in {
+    from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ── Glyph animations ─────────────────────────────────────────────────────── */
+
+.orch-spin {
+    animation: orch-spin 1.1s linear infinite;
+    transform-origin: center;
+}
+
+@keyframes orch-spin {
+    to { transform: rotate(360deg); }
+}
+
+.orch-pulse {
+    animation: orch-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes orch-pulse {
+    0%, 100% { stroke-opacity: 1; }
+    50% { stroke-opacity: 0.35; }
+}
+
+/* ── Narrow screens ────────────────────────────────────────────────────────────
+   When the window is too narrow for a top-right overlay (the bar would cover the
+   chat), move the orchestrator to the TOP-CENTER. The bar stays absolutely
+   positioned but horizontally centered; the chat thread gets top padding so its
+   content starts BELOW the orchestrator (the "chat shrinks to go under it").
+   Sub-agent transcript: on narrow screens the tap-to-open transcript is hidden —
+   tapping a node would cover the whole chat — so the nodes show a descriptive
+   hint instead (you can read a sub-agent's transcript at a wider width). */
+@media (max-width: 760px) {
+    .orchestrator-bar {
+        top: 44px;
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+        width: min(calc(100vw - 24px), 360px);
+        max-width: calc(100vw - 24px);
+        /* Leave more bottom room on a phone so the composer stays reachable. */
+        max-height: calc(100% - 44px - 24px);
+    }
+
+    .code-shell--sidebar-collapsed .orchestrator-bar {
+        top: 56px;
+        max-height: calc(100% - 56px - 24px);
+    }
+
+    /* Push the chat thread down so the centered orchestrator doesn't cover the
+       first messages — ONLY when this shell actually has an orchestrator bar
+       (:has keeps ordinary code chats unaffected). The chat scrolls beneath it. */
+    .code-shell:has(.orchestrator-bar) .code-chat-thread {
+        padding-top: 118px;
+    }
+
+    .code-shell--sidebar-collapsed:has(.orchestrator-bar) .code-chat-thread {
+        padding-top: 130px;
+    }
+
+    /* The transcript keeps a smaller floor on a phone — the flex budget still
+       guarantees it is fully in view, it just yields more of the card to the list. */
+    .orchestrator-bar .orch-sub-panel {
+        min-height: 132px;
+    }
+}

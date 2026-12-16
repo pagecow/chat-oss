@@ -1,0 +1,246 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; font-family: -apple-system, sans-serif; }
+  /* The app shell around the panel, so the panel gets a realistic size. */
+  #shell {
+    display: grid;
+    grid-template-columns: 380px minmax(0, 1fr);
+    height: 100vh;
+  }
+  #chat { background: #1a1a1e; }
+  /* ── Verbatim from LaunchPanel.css (the rules that matter) ─────────────── */
+  .launch-panel {
+    grid-column: 2;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    border-left: 1px solid var(--border);
+  }
+  .launch-panel-head {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
+    height: 38px; padding: 0 118px 0 14px; border-bottom: 1px solid #333;
+    background: #232328;
+  }
+  .launch-grid { flex: 1 1 auto; min-height: 0; padding: 12px; }
+  .launch-grid--squares {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+    /* In the real app the cards are ~2× the panel height when agents stream tall
+       output — 8 cards at auto-rows 300px forces REAL vertical overflow here. */
+    grid-auto-rows: minmax(300px, 300px);
+    gap: 12px;
+    align-content: start;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+  .launch-grid--columns {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    gap: 12px;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  .launch-grid--columns.no-snap { scroll-snap-type: none; }
+  .launch-grid--columns .launch-term {
+    flex: 0 0 var(--term-w, 420px);
+    min-width: 240px;
+    height: auto;
+  }
+  /* NO snap fallback class — when snap is disabled the strip scrolls freely. */
+  .launch-grid--columns.no-snap { scroll-snap-type: none; }
+  .launch-grid--rows { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; overflow-x: hidden; }
+  .launch-grid--rows .launch-term { width: 100%; flex: 0 0 var(--term-h, 300px); min-height: 140px; }
+  .launch-term {
+    position: relative; display: flex; flex-direction: column;
+    min-width: 0; min-height: 0; border: 1px solid #444; border-radius: 10px;
+    background: #0d0d0d; overflow: hidden;
+  }
+  .launch-term-head {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 7px;
+    height: 30px; padding: 0 6px 0 10px; border-bottom: 1px solid #333;
+    background: #232328; font-size: 11.5px; color: #ddd;
+  }
+  .launch-term-mount { flex: 1 1 auto; min-height: 0; padding: 6px 8px; background: #0d0d0d; overflow: hidden; }
+  .launch-term-mount .xterm { height: 100%; }
+  .launch-term-mount .xterm .xterm-viewport { background: transparent !important; }
+  .launch-term-mount .xterm .xterm-screen { background: transparent !important; }
+  .launch-term-resize { position: absolute; z-index: 5; display: none; touch-action: none; }
+  .launch-term-resize--x { top: 0; right: 0; bottom: 0; width: 7px; cursor: col-resize; }
+  .launch-term-resize--y { left: 0; right: 0; bottom: 0; height: 7px; cursor: row-resize; }
+  .launch-grid--columns .launch-term-resize--x { display: block; }
+  .launch-grid--rows .launch-term-resize--y { display: block; }
+  /* ── end verbatim ────────────────────────────────────────────────────────── */
+</style>
+</head>
+<body>
+<div id="shell">
+  <div id="chat"></div>
+  <section class="launch-panel">
+    <header class="launch-panel-head"><span>Terminals</span></header>
+    <div id="grid" class="launch-grid launch-grid--squares"></div>
+  </section>
+</div>
+<script src="../../../node_modules/@xterm/xterm/lib/xterm.js"></script>
+<script>
+const CARD_COUNT = 8;
+const grid = document.getElementById('grid');
+const cards = [];
+const mounts = [];
+for (let i = 0; i < CARD_COUNT; i++) {
+  const card = document.createElement('div');
+  card.className = 'launch-term';
+  const head = document.createElement('div');
+  head.className = 'launch-term-head';
+  head.textContent = 'agent-' + i;
+  const mount = document.createElement('div');
+  mount.className = 'launch-term-mount';
+  card.appendChild(head);
+  card.appendChild(mount);
+  const hx = document.createElement('div'); hx.className = 'launch-term-resize launch-term-resize--x';
+  const hy = document.createElement('div'); hy.className = 'launch-term-resize launch-term-resize--y';
+  card.appendChild(hx); card.appendChild(hy);
+  grid.appendChild(card);
+  cards.push(card);
+  mounts.push(mount);
+  // REAL xterm with REAL scrollback, like a live agent card
+  const term = new window.Terminal({ rows: 24, cols: 80, scrollback: 1000 });
+  term.open(mount);
+  let out = '';
+  for (let l = 0; l < 200; l++) out += 'line ' + l + ' — the quick brown fox jumps over the lazy dog\r\n';
+  term.write(out);
+  window['term' + i] = term;
+}
+
+window.setLaunchView = (view) => {
+  document.getElementById('grid').className = 'launch-grid launch-grid--' + view;
+};
+window.setSnap = (on) => {
+  document.getElementById('grid').classList.toggle('no-snap', !on);
+};
+window.resetScroll = () => { const g = document.getElementById('grid'); g.scrollTop = 0; g.scrollLeft = 0; };
+window.gridMetrics = () => {
+  const g = document.getElementById('grid');
+  return {
+    scrollTop: g.scrollTop, scrollLeft: g.scrollLeft,
+    scrollHeight: g.scrollHeight, clientHeight: g.clientHeight,
+    scrollWidth: g.scrollWidth, clientWidth: g.clientWidth,
+  };
+};
+
+// ── The PRODUCTION wheel handler (v1.19.0), copied VERBATIM ─────────────────
+// (LaunchPanel.tsx L415-434 — columns-only, attached only when view === 'columns')
+window.attachProductionHandler = (grid) => {
+  const onWheel = (event) => {
+    // Shift+wheel is the mouse-user's horizontal gesture (a wheel has no
+    // X axis), and the browser reports it as deltaY with shiftKey set.
+    const amount = event.shiftKey && event.deltaX === 0 ? event.deltaY : event.deltaX;
+    if (!amount) return;
+    if (!event.shiftKey && Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+    // Nothing to scroll — let the event through rather than eating it, so
+    // a single-card panel behaves exactly as it did before.
+    if (grid.scrollWidth <= grid.clientWidth) return;
+    event.preventDefault();
+    event.stopPropagation();
+    grid.scrollLeft += amount;
+  };
+  // passive:false because we preventDefault; capture:true for the reason above.
+  grid.addEventListener('wheel', onWheel, { capture: true, passive: false });
+};
+
+// ── The CANDIDATE unified handler (what the fix will ship) ──────────────────
+window.attachNewHandler = (grid) => {
+  const onWheel = (event) => {
+    if (event.ctrlKey) return; // pinch-zoom is not a scroll
+    let deltaX = event.deltaX;
+    let deltaY = event.deltaY;
+    // Shift+wheel is the mouse-user's horizontal gesture (a wheel has no
+    // X axis), and the browser reports it as deltaY with shiftKey set.
+    if (event.shiftKey && deltaX === 0) { deltaX = deltaY; deltaY = 0; }
+    // Firefox reports lines, not pixels; normalize so the math is honest.
+    if (event.deltaMode === 1) { deltaX *= 16; deltaY *= 16; }
+    if (!deltaX && !deltaY) return;
+    // What can the grid actually scroll?
+    const canX = grid.scrollWidth > grid.clientWidth + 1;
+    const canY = grid.scrollHeight > grid.clientHeight + 1;
+    if (!canX && !canY) return; // single-card panel — let the terminal have it
+    // Take the wheel only while the grid can still move in the gesture's
+    // direction; at its edge the event falls through to the terminal's
+    // scrollback, so both scrollables stay reachable.
+    const roomUp = grid.scrollTop > 0;
+    const roomDown = grid.scrollTop + grid.clientHeight < grid.scrollHeight - 1;
+    const roomLeft = grid.scrollLeft > 0;
+    const roomRight = grid.scrollLeft + grid.clientWidth < grid.scrollWidth - 1;
+    const wantX = canX && deltaX !== 0 && (deltaX > 0 ? roomRight : roomLeft);
+    const wantY = canY && deltaY !== 0 && (deltaY > 0 ? roomDown : roomUp);
+    if (!wantX && !wantY) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (wantX) grid.scrollLeft += deltaX;
+    if (wantY) grid.scrollTop += deltaY;
+  };
+  grid.addEventListener('wheel', onWheel, { capture: true, passive: false });
+};
+
+let gridChildCache = [];
+window.prepareRun = (view, handler) => {
+  // Rebuild the grid node (drops old listeners), re-hang the cards, attach the chosen handler.
+  // The harness reads the LIVE node via document.getElementById('grid'), so the swap is safe.
+  const old = document.getElementById('grid');
+  gridChildCache = Array.from(old.children);
+  const fresh = old.cloneNode(false);
+  old.replaceWith(fresh);
+  for (const child of gridChildCache) fresh.appendChild(child);
+  fresh.className = 'launch-grid launch-grid--' + view;
+  fresh.scrollTop = 0; fresh.scrollLeft = 0;
+  if (handler === 'production') window.attachProductionHandler(fresh);
+  if (handler === 'new') window.attachNewHandler(fresh);
+  // Spy BELOW the grid: if the grid hijacks + stops propagation this never fires.
+  // (Attached to a mount element — the same node object survives grid rebuilds.)
+  if (!window.__spyAttached) {
+    window.__spyAttached = true;
+    window.__reachedTerminal = 0;
+    window.__xtermAte = 0;
+    mounts[0].addEventListener('wheel', () => { window.__reachedTerminal++; });
+    document.addEventListener('wheel', (e) => { if (e.defaultPrevented) window.__xtermAte++; }, { capture: false });
+  }
+  window.__reachedTerminal = 0;
+  window.__xtermAte = 0;
+  return window.gridMetrics();
+};
+
+// Drive a gesture: N wheel events, 30ms apart, over the CENTER of card 0's
+// xterm mount (where a real pointer would be), then settle 400ms and report.
+window.driveWheel = async (gesture) => {
+  const r = mounts[0].getBoundingClientRect();
+  const cx = r.x + r.width / 2;
+  const cy = r.y + r.height / 2;
+  const target = document.elementFromPoint(cx, cy);
+  const before = window.gridMetrics();
+  const seq = [];
+  if (gesture === 'wheelDown') seq.push({ deltaY: 120 }, { deltaY: 120 }, { deltaY: 120 }, { deltaY: 120 }, { deltaY: 120 });
+  if (gesture === 'wheelUp') seq.push({ deltaY: -120 }, { deltaY: -120 }, { deltaY: -120 });
+  if (gesture === 'swipeX') seq.push({ deltaX: 100 }, { deltaX: 100 }, { deltaX: 100 }, { deltaX: 100 }, { deltaX: 100 });
+  if (gesture === 'shiftWheel') seq.push({ deltaY: 120, shiftKey: true }, { deltaY: 120, shiftKey: true }, { deltaY: 120, shiftKey: true });
+  if (gesture === 'diagonal') seq.push({ deltaX: 60, deltaY: 100 }, { deltaX: 60, deltaY: 100 }, { deltaX: 60, deltaY: 100 });
+  for (const part of seq) {
+    const ev = new WheelEvent('wheel', {
+      deltaX: part.deltaX || 0, deltaY: part.deltaY || 0, deltaZ: 0,
+      deltaMode: 0, shiftKey: !!part.shiftKey, bubbles: true, cancelable: true,
+      clientX: cx, clientY: cy,
+    });
+    target.dispatchEvent(ev);
+    await new Promise((res) => setTimeout(res, 30));
+  }
+  await new Promise((res) => setTimeout(res, 400));
+  const after = window.gridMetrics();
+  return { before, after, reachedTerminal: window.__reachedTerminal, xtermAte: window.__xtermAte };
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,83 @@
+{
+  "format": "chatoss-cli-boot-stream-v1",
+  "cli": "codex",
+  "cliVersion": "codex-cli 0.149.1",
+  "variant": "login-shell",
+  "capturedAt": "2026-09-02T17:20:37Z",
+  "captureDurationMs": 31603,
+  "cols": 120,
+  "rows": 34,
+  "command": "/bin/zsh -l -i",
+  "cwd": "/Users/example-user/Documents/chat-oss-projects/chat-oss/.chatoss/worktrees/chat-oss-4ede3575",
+  "shell": "/bin/zsh",
+  "authPresent": false,
+  "exitCode": null,
+  "queryRepliesSent": 0,
+  "notes": "CLI typed into an interactive login shell; the capture includes the shell's own boot output.",
+  "chunks": [
+    {
+      "b64": "G1sxbRtbN20lG1syN20bWzFtG1swbSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgDSANL1VzZXJzL3RoZXRqbWNjYXJ0eS8ubG9jYWwvYmluL2NvZGV4DQo=",
+      "tMs": 1211
+    },
+    {
+      "b64": "DRtbMG0bWzI3bRtbMjRtG1tKdGhldGptY2NhcnR5QE1hY0Jvb2stUHJvLTIgY2hhdC1vc3MtNGVkZTM1NzUgJSAbW0sbWz8yMDA0aA==",
+      "tMs": 1211
+    },
+    {
+      "b64": "LwgvVXM=",
+      "tMs": 1211
+    },
+    {
+      "b64": "ZXJzLw==",
+      "tMs": 1211
+    },
+    {
+      "b64": "dA==",
+      "tMs": 1211
+    },
+    {
+      "b64": "aGU=",
+      "tMs": 1211
+    },
+    {
+      "b64": "dGo=",
+      "tMs": 1211
+    },
+    {
+      "b64": "bWM=",
+      "tMs": 1211
+    },
+    {
+      "b64": "Y2FydHkvLmxvY2FsL2Jp",
+      "tMs": 1211
+    },
+    {
+      "b64": "bi9j",
+      "tMs": 1211
+    },
+    {
+      "b64": "b2RleBtbPzIwMDRsDQ0K",
+      "tMs": 1212
+    },
+    {
+      "b64": "G1s/MjAwNGg=",
+      "tMs": 1226
+    },
+    {
+      "b64": "G1s+NDswbRtbPjd1G1s/MTAwNGgbWzZuG10xMDs/G1wbXTExOz8bXBtbP3UbW2M=",
+      "tMs": 1226
+    },
+    {
+      "b64": "G1s/MjAyNmgbWzE7MUgbW0o=",
+      "tMs": 1339
+    },
+    {
+      "b64": "G1s2OzExMEgbWzBtG1s0OW0bW0sbWzI7MUgbWzFtG1szODs1OzY7NDltICDinKgbWzI7NUjigIobWzM5OzQ5bVVwZGF0ZSBhdmFpbGFibGUhG1syOzI0SBtbMjJtG1sybRtbMm0wLjE0OS4xIC0+IDAuMTUyLjEbWzQ7M0hSZWxlYXNlIG5vdGVzOiAbWzRtG104OztodHRwczovL2dpdGh1Yi5jb20vb3BlbmFpL2NvZGV4L3JlbGVhc2VzL2xhdGVzdAdodHRwczovL2dpdGh1Yi5jb20vb3BlbmFpL2NvZGV4L3JlbGVhc2VzL2xhdGVzdBtdODs7BxtbNjsxSBtbMjRtG1syMm0bWzM4OzU7Njs0OW3igLogMS4gVXBkYXRlIG5vdyAocnVucyBgc2ggLWMgJ2N1cmwgLWZzU0wgaHR0cHM6Ly9jaGF0Z3B0LmNvbS9jb2RleC9pbnN0YWxsLnNoIHwgQ09ERVhfTk9OX0lOVEVSQUNUSVZFPTEgc2gnYCkbWzc7M0gbWzM5OzQ5bTIuG1s3OzZIU2tpcBtbODszSDMuG1s4OzZIU2tpcBtbODsxMUh1bnRpbBtbODsxN0huZXh0G1s4OzIySHZlcnNpb24bWzEwOzNIG1sybVByZXNzIGVudGVyIHRvIGNvbnRpbnVlG1szOW0bWzQ5bRtbMG0bWz8yNWwbWz8yMDI2bA==",
+      "tMs": 1341
+    },
+    {
+      "b64": "G1sxbRtbN20lG1syN20bWzFtG1swbSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgDSAN",
+      "tMs": 31570
+    }
+  ]
+}

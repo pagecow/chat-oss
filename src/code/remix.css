@@ -1,0 +1,1139 @@
+/* RemixPanel + RemixDrawer + RemixParts + the Code sidebar's Remix tab.
+   Tokens only (var(--…) from App.css) so light and dark both work with no
+   per-theme block — and ONLY tokens App.css actually defines (--danger, not
+   --red; no --surface-1): an undefined token silently falls back to a light-
+   theme literal. Text on --accent is always --accent-fg (never #fff). */
+
+:root {
+    /* The per-app drawer's width; App.tsx's overlay reserves the same space so
+       the running app (or its live preview) is pushed aside, not covered. */
+    --remix-drawer-w: min(460px, 42vw);
+    /* The .aip app titlebar height the drawer sits below (AppRuntimeView.css). */
+    --remix-app-titlebar-h: 32px;
+}
+
+.tauri.platform-macos {
+    --remix-app-titlebar-h: 40px;
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────────────── */
+
+.remix-btn {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: 1px solid var(--border-strong, var(--border));
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease, opacity 120ms ease;
+}
+
+.remix-btn:hover:not(:disabled) {
+    background: var(--surface-2);
+}
+
+.remix-btn:focus-visible {
+    outline: none;
+    border-color: var(--focus-border);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.remix-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.remix-btn--primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-fg);
+}
+
+.remix-btn--primary:hover:not(:disabled) {
+    background: var(--accent);
+    opacity: 0.88;
+}
+
+/* "Pull N updates" — the one other action that deserves attention, only shown
+   when upstream actually has something. */
+.remix-btn--accent {
+    border-color: var(--blue);
+    color: var(--blue);
+    background: var(--surface);
+}
+
+.remix-btn--accent:hover:not(:disabled) {
+    background: var(--surface-2);
+}
+
+.remix-btn--danger {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: #ffffff; /* --danger is saturated red in BOTH themes */
+}
+
+.remix-btn--danger:hover:not(:disabled) {
+    opacity: 0.88;
+}
+
+.remix-btn--ghost {
+    background: transparent;
+    border-color: transparent;
+    color: var(--text-2);
+}
+
+.remix-btn--ghost:hover:not(:disabled) {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.remix-btn--icon {
+    width: 30px;
+    padding: 6px 0;
+    font-size: 15px;
+    line-height: 1;
+}
+
+.remix-link-btn {
+    flex: 0 0 auto;
+    margin-left: 6px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--link, var(--blue));
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.remix-link-btn:hover:not(:disabled) {
+    text-decoration: underline;
+}
+
+.remix-link-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+/* ── Panel (the Code tab's right column) ─────────────────────────────────── */
+
+.remix-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    height: 100%;
+    min-height: 0;
+    padding: 12px 14px;
+    overflow-y: auto;
+    box-sizing: border-box;
+    font-size: 12px;
+    color: var(--text);
+}
+
+.remix-panel--workspace {
+    gap: 10px;
+}
+
+.remix-panel__top {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.remix-panel__section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.remix-panel__heading {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text);
+}
+
+.remix-panel__subheading {
+    margin: 6px 0 0;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.remix-panel__blurb,
+.remix-panel__muted {
+    margin: 0;
+    color: var(--muted);
+    line-height: 1.5;
+}
+
+.remix-panel__empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 12px;
+    border: 1px dashed var(--border-strong, var(--border));
+    border-radius: 10px;
+    color: var(--muted);
+}
+
+.remix-panel__empty p {
+    margin: 0;
+    line-height: 1.5;
+}
+
+.remix-panel__back {
+    align-self: flex-start;
+    padding: 4px 8px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--link, var(--blue));
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.remix-panel__back:hover {
+    background: var(--surface-2);
+}
+
+.remix-panel__scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.remix-panel__preview {
+    flex: 1 1 auto;
+    min-height: 320px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+/* ── App rows (picker) ───────────────────────────────────────────────────── */
+
+.remix-app-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.remix-app-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+}
+
+.remix-app-row.is-active {
+    border-color: var(--focus-border);
+}
+
+.remix-app-icon {
+    flex: 0 0 auto;
+    border-radius: 7px;
+    object-fit: cover;
+}
+
+.remix-app-icon--sm {
+    width: 26px;
+    height: 26px;
+}
+
+.remix-app-icon--md {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+}
+
+.remix-app-icon--letter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface-3);
+    color: var(--text-2);
+    font-weight: 700;
+    font-size: 13px;
+}
+
+.remix-app-meta {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.remix-app-name {
+    font-weight: 600;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.remix-app-sub {
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ── Workspace head ──────────────────────────────────────────────────────── */
+
+.remix-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.remix-head__title {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.remix-head__name {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.remix-head__sub {
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ── State card ──────────────────────────────────────────────────────────── */
+
+.remix-state {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+}
+
+.remix-state__row {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    line-height: 1.45;
+}
+
+.remix-state__row--dim {
+    color: var(--muted);
+}
+
+.remix-state__key {
+    flex: 0 0 68px;
+    color: var(--muted);
+}
+
+.remix-state__value {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+}
+
+.remix-state__accent {
+    color: var(--blue);
+    font-weight: 600;
+}
+
+.remix-state__warn {
+    color: var(--amber);
+}
+
+.remix-state--compact {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0;
+    border: none;
+    background: none;
+}
+
+.remix-state__pill {
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text-2);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.remix-state__pill.is-good {
+    border-color: var(--green);
+    color: var(--green);
+}
+
+.remix-state__pill.is-warn {
+    border-color: var(--amber);
+    color: var(--amber);
+}
+
+.remix-state__pill.is-accent {
+    border-color: var(--blue);
+    color: var(--blue);
+}
+
+/* ── Actions + overflow menu ─────────────────────────────────────────────── */
+
+.remix-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.remix-menu {
+    position: relative;
+    margin-left: auto;
+}
+
+.remix-menu__popover {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    z-index: 30;
+    min-width: 220px;
+    display: flex;
+    flex-direction: column;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--elevated, var(--surface));
+    box-shadow: var(--shadow);
+}
+
+.remix-menu__popover button {
+    padding: 7px 10px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.remix-menu__popover button:hover:not(:disabled) {
+    background: var(--surface-2);
+}
+
+.remix-menu__popover button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.remix-menu__popover button.danger {
+    color: var(--danger);
+}
+
+.remix-menu__divider {
+    height: 1px;
+    margin: 4px 2px;
+    background: var(--border);
+}
+
+/* ── Status line, warnings, conflict banner ──────────────────────────────── */
+
+.remix-status {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: var(--text-2);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.remix-status__text {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.remix-status__actions {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.remix-status__dismiss {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.remix-status__dismiss:hover {
+    background: var(--surface-3);
+    color: var(--text);
+}
+
+.remix-status.is-busy {
+    align-items: center;
+}
+
+.remix-status.is-ok {
+    border-color: var(--green);
+    color: var(--green);
+}
+
+.remix-status.is-error {
+    border-color: var(--danger);
+    color: var(--danger);
+}
+
+.remix-status.is-conflict {
+    border-color: var(--amber);
+    color: var(--text);
+}
+
+.remix-status.is-info {
+    color: var(--text-2);
+}
+
+.remix-warn {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px;
+    padding: 8px 10px;
+    border: 1px solid var(--amber);
+    border-radius: 8px;
+    color: var(--text-2);
+    line-height: 1.45;
+}
+
+.remix-conflict {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--amber);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--text-2);
+    line-height: 1.5;
+}
+
+.remix-conflict strong {
+    color: var(--text);
+}
+
+.remix-conflict--done {
+    border-color: var(--green);
+}
+
+.remix-spinner {
+    flex: 0 0 auto;
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--border-strong, var(--border));
+    border-top-color: var(--text-2);
+    border-radius: 50%;
+    animation: remix-spin 800ms linear infinite;
+}
+
+.remix-spinner--lg {
+    width: 22px;
+    height: 22px;
+    border-width: 2.5px;
+}
+
+@keyframes remix-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .remix-spinner {
+        animation-duration: 2400ms;
+    }
+}
+
+/* ── Delete confirm ──────────────────────────────────────────────────────── */
+
+.remix-confirm {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--danger);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--text-2);
+    line-height: 1.5;
+}
+
+.remix-confirm strong {
+    color: var(--text);
+}
+
+.remix-confirm p {
+    margin: 0;
+}
+
+.remix-confirm__check {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    color: var(--text);
+    cursor: pointer;
+}
+
+.remix-confirm__check input {
+    margin-top: 2px;
+}
+
+.remix-confirm__row {
+    display: flex;
+    gap: 6px;
+}
+
+/* ── Tabs (Live preview | Changes) ───────────────────────────────────────── */
+
+.remix-tabs {
+    flex: 0 0 auto;
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 9px;
+    background: var(--surface-2);
+    align-self: flex-start;
+}
+
+.remix-tab {
+    padding: 5px 12px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.remix-tab.is-active {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+/* ── Changes + diffs ─────────────────────────────────────────────────────── */
+
+.remix-changes__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.remix-changes__label {
+    color: var(--muted);
+}
+
+.remix-select {
+    padding: 4px 6px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+}
+
+.remix-changes {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.remix-changes__item + .remix-changes__item {
+    border-top: 1px solid var(--border);
+}
+
+.remix-changes__row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 10px;
+    border: none;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.remix-changes__row:hover {
+    background: var(--surface-2);
+}
+
+.remix-changes__path {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: 11.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.remix-changes__chevron {
+    color: var(--muted);
+}
+
+.remix-badge {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 5px;
+    font-size: 10.5px;
+    font-weight: 700;
+    border: 1px solid currentColor;
+}
+
+.remix-badge--added,
+.remix-badge--untracked {
+    color: var(--green);
+}
+
+.remix-badge--modified,
+.remix-badge--renamed {
+    color: var(--blue);
+}
+
+.remix-badge--deleted,
+.remix-badge--conflicted {
+    color: var(--danger);
+}
+
+.remix-diff {
+    margin: 0;
+    max-height: 360px;
+    overflow: auto;
+    padding: 6px 0;
+    background: var(--code-bg, var(--surface-2));
+    font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.remix-diff__line {
+    display: block;
+    padding: 0 10px;
+    white-space: pre;
+    color: var(--text-2);
+}
+
+.remix-diff__line--add {
+    color: var(--green);
+    background: color-mix(in srgb, var(--green) 10%, transparent);
+}
+
+.remix-diff__line--del {
+    color: var(--danger);
+    background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+
+.remix-diff__line--hunk {
+    color: var(--blue);
+}
+
+.remix-diff__line--meta {
+    color: var(--muted);
+}
+
+.remix-empty {
+    padding: 14px 12px;
+    border: 1px dashed var(--border);
+    border-radius: 10px;
+    color: var(--muted);
+    line-height: 1.5;
+}
+
+/* ── PR sheet ────────────────────────────────────────────────────────────── */
+
+.remix-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid var(--border-strong, var(--border));
+    border-radius: 12px;
+    background: var(--surface);
+}
+
+.remix-sheet__head {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.remix-sheet__head strong {
+    font-size: 13px;
+    color: var(--text);
+}
+
+.remix-sheet__sub,
+.remix-sheet__note {
+    margin: 0;
+    color: var(--muted);
+    line-height: 1.45;
+}
+
+.remix-sheet__section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.remix-sheet__section .remix-changes {
+    max-height: 240px;
+    overflow-y: auto;
+}
+
+.remix-sheet__label {
+    font-weight: 600;
+    color: var(--text-2);
+}
+
+.remix-sheet__label-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.remix-sheet__row {
+    display: flex;
+    gap: 6px;
+}
+
+.remix-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+}
+
+.remix-input--area {
+    resize: vertical;
+    line-height: 1.5;
+}
+
+.remix-input:focus-visible {
+    outline: none;
+    border-color: var(--focus-border);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+/* ── Drawer (the per-app remix agent) ────────────────────────────────────── */
+
+.remix-drawer {
+    position: absolute;
+    /* BELOW the app's titlebar: its Update / Check / close buttons stay
+       reachable (the old drawer started at top:0 and hid all three). */
+    top: var(--remix-app-titlebar-h);
+    right: 0;
+    bottom: 0;
+    /* Above the .aip app overlays (z 100) and the live-preview layer; still
+       below modal overlays (z 200). */
+    z-index: 120;
+    display: flex;
+    flex-direction: column;
+    width: var(--remix-drawer-w);
+    border-left: 1px solid var(--border);
+    background: var(--bg);
+    box-shadow: -12px 0 32px rgba(0, 0, 0, 0.1);
+    animation: remix-drawer-in 160ms ease;
+}
+
+@keyframes remix-drawer-in {
+    from {
+        transform: translateX(12px);
+        opacity: 0;
+    }
+    to {
+        transform: translateX(0);
+        opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .remix-drawer {
+        animation: none;
+    }
+}
+
+.remix-drawer__header {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+.remix-drawer__title {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.remix-drawer__name {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.remix-drawer__sub {
+    font-size: 11px;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.remix-drawer__top {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    max-height: 55%;
+    overflow-y: auto;
+}
+
+.remix-drawer__sheet {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 10px 12px;
+    font-size: 12px;
+}
+
+.remix-drawer__pane {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+/* The pane inside the drawer keeps its own layout but must fill the drawer. */
+.remix-drawer__pane > * {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.remix-drawer__setup {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 24px 16px;
+    font-size: 12px;
+}
+
+.remix-setup-card {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--text-2);
+    line-height: 1.5;
+}
+
+.remix-setup-card strong {
+    font-size: 14px;
+    color: var(--text);
+}
+
+.remix-setup-card p {
+    margin: 0;
+}
+
+.remix-setup-card__hint {
+    color: var(--muted);
+}
+
+.remix-setup-card .remix-status {
+    align-self: stretch;
+}
+
+.remix-drawer__close {
+    flex: 0 0 auto;
+    width: 24px;
+    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.remix-drawer__close:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+/* Live-preview toggle in the drawer header. */
+.remix-toggle {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text-2);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.remix-toggle__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--faint, var(--muted));
+}
+
+.remix-toggle.is-on {
+    border-color: var(--green);
+    color: var(--text);
+}
+
+.remix-toggle.is-on .remix-toggle__dot {
+    background: var(--green);
+}
+
+/* ── The running app while its drawer is open (App.tsx overlay classes) ───── */
+
+/* Push the app aside instead of covering it: everything under the titlebar
+   (notices, the app frame) ends where the drawer begins. */
+.app-external-overlay--remix-open .app-runtime-shell > :not(.app-runtime-titlebar):not(.app-drop-overlay) {
+    margin-right: var(--remix-drawer-w);
+}
+
+/* The live remix preview layer, over the app area left of the drawer. */
+.remix-live-layer {
+    position: absolute;
+    top: var(--remix-app-titlebar-h);
+    left: 0;
+    right: var(--remix-drawer-w);
+    bottom: 0;
+    z-index: 110;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    border-top: 1px solid var(--border);
+}
+
+/* ── Code sidebar: the three-tab Code | Create | Remix toggle ────────────── */
+
+.code-sidebar-mode-toggle--3 .code-sidebar-mode-item {
+    /* Three labels in the same width the two used — tighten padding so
+       "Create" and "Remix" never wrap. */
+    padding-left: 6px;
+    padding-right: 6px;
+    gap: 5px;
+}
+
+/* The Remix composer footer label (replaces the project/branch/worktree
+   controls, which don't apply to a remix workspace). */
+.code-chat-hint__remix {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: var(--muted);
+    font-size: 11.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}

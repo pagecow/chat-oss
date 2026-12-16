@@ -1,0 +1,1009 @@
+/* ── WorktreesPage — branch/worktree management screen ─────────────────────
+ * Reaches across the center pane of the Code + Create apps (it sits in the
+ * same grid cell as CodeChatPane). Styled to read like GitHub's branches
+ * page: a left project list + a right list of branch rows, each row a live
+ * branch with its worktree folder + state chips + actions.
+ * ──────────────────────────────────────────────────────────────────────── */
+
+.wt-page {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
+    background: var(--bg, #fff);
+    color: var(--text, #1a1a1a);
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+/* 🔴 Pin .wt-page to the chat track — but ONLY inside the Code app's shell.
+   .code-shell is a 3-column grid [sidebar(0px) | chat(1fr) | drawer(0px)]
+   whose left sidebar is position:absolute (out of grid flow), so a plain
+   in-flow child with no grid-column pin auto-places into the sidebar's 0px
+   track (column 1) and collapses to zero width = the black-screen bug.
+   .code-chat-pane carries the same grid-column:2 pin for the same reason.
+   This is scoped to .code-shell so the Create app is untouched: there,
+   .wt-page lives inside <main class="apps-main"> (a single 1fr column of
+   the 2-col .apps-shell), where auto-placement already lands correctly —
+   which is why Worktrees worked in Create but not in Code. */
+.code-shell .wt-page {
+    grid-column: 2;
+}
+
+/* 🔴 Lift the management page ABOVE the floating CodeSidebar (z-index 15) so the
+   page is a full, unobstructed view even if the sidebar's opacity:0 hide were to
+   regress. The sidebar still floats at z-index 15 over the chat track; giving the
+   page its own stacking context (position:relative + z-index 20) puts it on top
+   in the worktrees state, matching how the fullscreen overlay covers the shell.
+   Scoped to --worktrees so the normal chat view's in-flow page keeps z-index:auto
+   (the floating sidebar is intentionally visible there). */
+.code-shell--worktrees .wt-page {
+    position: relative;
+    z-index: 20;
+}
+
+/* ── Header ───────────────────────────────────────────────────────────── */
+.wt-page-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+}
+
+/* 🔴 In the Code app, .wt-page is a direct grid child of .code-shell (the chat
+   track) with NO in-flow drag strip above it (unlike Create, which stacks an
+   .apps-main-drag 38px strip above the page). So the header's top content —
+   especially the left-aligned back button (‹) — sat UNDER the floating macOS
+   traffic lights + the .window-controls cluster (left:90px, top:5px) and the
+   top-right .code-window-controls-right cluster. Match how the Code chat pane
+   (.code-chat-titlebar height:38px, →50px when the sidebar collapses and the
+   chat track becomes leftmost) and the Code sidebar (padding-top:50px) reserve
+   that top strip: pad the header down past the controls row. Scoped to
+   .code-shell so the Create app (which already has the drag strip) is untouched. */
+.code-shell .wt-page-head {
+    padding-top: 44px;
+}
+/* When the sidebar is collapsed the chat track becomes the leftmost column, so
+   the traffic lights + window-controls float directly over this header — give
+   it a little more clearance, mirroring .code-shell--sidebar-collapsed
+   .code-chat-titlebar { height: 50px }. */
+.code-shell--sidebar-collapsed .wt-page-head {
+    padding-top: 52px;
+}
+.wt-back {
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+    background: transparent;
+    border-radius: 7px;
+    color: inherit;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+}
+.wt-back:hover {
+    background: var(--hover, rgba(0, 0, 0, 0.05));
+}
+.wt-page-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+/* Short always-visible explainer under the title. */
+.wt-page-subtitle {
+    margin: 0;
+    font-size: 11.5px;
+    font-weight: 400;
+    color: var(--muted, #6b7280);
+    line-height: 1.4;
+    max-width: 460px;
+}
+.wt-page-actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.wt-new-btn,
+.wt-refresh-btn {
+    border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+    background: var(--surface, #ffffff);
+    color: inherit;
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 12.5px;
+    font-weight: 500;
+}
+.wt-new-btn {
+    padding: 6px 12px;
+}
+.wt-new-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+.wt-refresh-btn {
+    width: 30px;
+    height: 30px;
+    font-size: 15px;
+    line-height: 1;
+    display: grid;
+    place-items: center;
+}
+.wt-new-btn:hover:not(:disabled),
+.wt-refresh-btn:hover {
+    background: var(--hover, rgba(0, 0, 0, 0.05));
+}
+
+/* ── Error / notice banners ───────────────────────────────────────────── */
+.wt-error,
+.wt-notice {
+    margin: 12px 20px 0;
+    padding: 9px 12px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    line-height: 1.4;
+    cursor: pointer;
+}
+.wt-error {
+    background: rgba(220, 38, 38, 0.08);
+    color: var(--wt-bad);
+    border: 1px solid rgba(220, 38, 38, 0.2);
+}
+.wt-notice {
+    background: rgba(34, 197, 94, 0.08);
+    color: var(--wt-ok);
+    border: 1px solid rgba(34, 197, 94, 0.2);
+}
+
+/* ── Body: two columns ─────────────────────────────────────────────────── */
+.wt-body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    overflow: hidden;
+}
+
+/* ── Left column: projects ─────────────────────────────────────────────── */
+.wt-projects {
+    border-right: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+    overflow-y: auto;
+    padding: 10px 8px;
+}
+.wt-col-head {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted, #6b7280);
+    padding: 6px 10px 8px;
+}
+.wt-project-row {
+    width: 100%;
+    text-align: left;
+    border: none;
+    background: transparent;
+    color: inherit;
+    padding: 7px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.wt-project-row:hover {
+    background: var(--hover, rgba(0, 0, 0, 0.05));
+}
+.wt-project-row.is-selected {
+    background: var(--accent-soft, rgba(59, 130, 246, 0.1));
+    color: var(--accent, #2563eb);
+    font-weight: 600;
+}
+.wt-project-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.wt-project-tag {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted, #6b7280);
+    background: var(--surface-2, rgba(0, 0, 0, 0.06));
+    padding: 1px 5px;
+    border-radius: 4px;
+}
+
+/* ── Right column: branch rows ─────────────────────────────────────────── */
+.wt-main {
+    overflow-y: auto;
+    padding: 16px 20px 40px;
+}
+.wt-main-head {
+    margin-bottom: 14px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+.wt-main-title {
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.wt-main-tag {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted, #6b7280);
+    background: var(--surface-2, rgba(0, 0, 0, 0.06));
+    padding: 1px 6px;
+    border-radius: 4px;
+}
+.wt-main-sub {
+    font-size: 12px;
+    color: var(--muted, #6b7280);
+    margin-top: 3px;
+}
+.wt-main-sub code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Cascadia Mono", monospace;
+    background: var(--surface-2, rgba(0, 0, 0, 0.06));
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 11px;
+}
+.wt-prune-btn {
+    flex: 0 0 auto;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--danger, #ef4444);
+    background: transparent;
+    border: 1px solid currentColor;
+    border-radius: 6px;
+    padding: 4px 10px;
+    cursor: pointer;
+    opacity: 0.85;
+    transition: opacity 0.12s, background 0.12s;
+}
+.wt-prune-btn:hover:not(:disabled) {
+    opacity: 1;
+    background: color-mix(in srgb, var(--danger, #ef4444) 8%, transparent);
+}
+.wt-prune-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.wt-loading {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--muted, #6b7280);
+    font-size: 13px;
+    padding: 30px 0;
+}
+
+.wt-empty {
+    padding: 40px 0;
+    text-align: center;
+    color: var(--muted, #6b7280);
+    font-size: 13px;
+}
+.wt-empty p {
+    margin: 0 0 6px;
+}
+.wt-empty-hint {
+    max-width: 420px;
+    margin: 0 auto;
+    font-size: 12px;
+    line-height: 1.5;
+    opacity: 0.85;
+}
+
+/* ── Branch row ────────────────────────────────────────────────────────── */
+.wt-branch-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.wt-branch-row {
+    padding: 12px 14px;
+    border-radius: 9px;
+    border: 1px solid var(--border, rgba(0, 0, 0, 0.06));
+    background: var(--surface, #fff);
+    transition: background 0.12s;
+}
+.wt-branch-row:hover {
+    background: var(--hover, rgba(0, 0, 0, 0.02));
+}
+.wt-branch-row.is-dirty {
+    border-color: rgba(245, 158, 11, 0.35);
+}
+.wt-branch-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+.wt-branch-glyph {
+    margin-top: 1px;
+    color: var(--muted, #6b7280);
+    font-size: 15px;
+    line-height: 1.2;
+    flex-shrink: 0;
+}
+.wt-branch-info {
+    flex: 1;
+    min-width: 0;
+}
+.wt-branch-name {
+    font-size: 13.5px;
+    font-weight: 600;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Cascadia Mono", monospace;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.wt-branch-meta {
+    margin-top: 3px;
+    font-size: 12px;
+    color: var(--muted, #6b7280);
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+.wt-folder {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Cascadia Mono", monospace;
+    font-size: 11.5px;
+    background: var(--surface-2, rgba(0, 0, 0, 0.06));
+    padding: 1px 6px;
+    border-radius: 4px;
+    max-width: 320px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.wt-owner {
+    font-size: 12px;
+}
+.wt-owner-title {
+    font-weight: 500;
+    color: var(--text-soft, #4b5563);
+}
+.wt-owner--orphan {
+    opacity: 0.75;
+    font-style: italic;
+}
+
+/* ── State chips ───────────────────────────────────────────────────────── */
+.wt-chip {
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 20px;
+    letter-spacing: 0.01em;
+    line-height: 1.4;
+}
+.wt-chip--dirty {
+    background: rgba(245, 158, 11, 0.12);
+    color: var(--wt-warn);
+}
+.wt-chip--ahead {
+    background: rgba(34, 197, 94, 0.12);
+    color: var(--wt-ok);
+}
+.wt-chip--behind {
+    background: rgba(59, 130, 246, 0.12);
+    color: var(--wt-info);
+}
+.wt-chip--current {
+    background: rgba(99, 102, 241, 0.12);
+    color: var(--wt-violet);
+}
+
+/* ── Actions ───────────────────────────────────────────────────────────── */
+.wt-branch-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+.wt-action {
+    border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
+    background: var(--surface, #fff);
+    color: var(--text-soft, #4b5563);
+    border-radius: 6px;
+    padding: 5px 11px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    line-height: 1;
+}
+.wt-action:hover:not(:disabled) {
+    background: var(--hover, rgba(0, 0, 0, 0.05));
+    border-color: var(--border-strong, rgba(0, 0, 0, 0.2));
+}
+.wt-action:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+/* "Open" is the primary action (it opens a Code conversation in the worktree),
+   so give it the app's accent treatment rather than the neutral default. */
+.wt-action--open {
+    color: var(--accent, #2563eb);
+    border-color: color-mix(in srgb, var(--accent, #2563eb) 35%, transparent);
+    background: color-mix(in srgb, var(--accent, #2563eb) 8%, var(--surface, #fff));
+}
+.wt-action--open:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--accent, #2563eb) 14%, var(--surface, #fff));
+}
+.wt-action--merge {
+    color: var(--wt-ok);
+    border-color: rgba(34, 197, 94, 0.3);
+}
+.wt-action--merge:hover:not(:disabled) {
+    background: rgba(34, 197, 94, 0.08);
+}
+.wt-action--delete {
+    color: var(--wt-bad);
+    border-color: rgba(220, 38, 38, 0.3);
+}
+.wt-action--delete:hover:not(:disabled) {
+    background: rgba(220, 38, 38, 0.08);
+}
+
+/* ── Spinner ──────────────────────────────────────────────────────────── */
+.wt-spinner {
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--border-strong, rgba(0, 0, 0, 0.18));
+    border-top-color: var(--accent, #2563eb);
+    border-radius: 50%;
+    animation: wt-spin 0.7s linear infinite;
+    display: inline-block;
+    flex-shrink: 0;
+}
+@keyframes wt-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* ── Confirmation modal ────────────────────────────────────────────────── */
+.wt-confirm-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.4);
+    display: grid;
+    place-items: center;
+    z-index: 100;
+}
+.wt-confirm {
+    background: var(--bg, #fff);
+    border-radius: 12px;
+    padding: 22px;
+    max-width: 460px;
+    width: calc(100% - 40px);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+}
+.wt-confirm-title {
+    margin: 0 0 10px;
+    font-size: 16px;
+    font-weight: 600;
+}
+.wt-confirm-body {
+    margin: 0 0 18px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-soft, #4b5563);
+}
+.wt-confirm-body code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Cascadia Mono", monospace;
+    background: var(--surface-2, rgba(0, 0, 0, 0.06));
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 12px;
+}
+.wt-confirm-warn {
+    margin-top: 10px;
+    padding: 9px 11px;
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.25);
+    border-radius: 7px;
+    color: var(--wt-warn);
+    font-size: 12px;
+}
+.wt-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+.wt-confirm-cancel,
+.wt-confirm-go {
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid transparent;
+}
+.wt-confirm-cancel {
+    background: var(--surface-2, rgba(0, 0, 0, 0.06));
+    color: var(--text-soft, #4b5563);
+}
+.wt-confirm-cancel:hover {
+    background: var(--hover, rgba(0, 0, 0, 0.1));
+}
+.wt-confirm-go--merge {
+    background: #22c55e;
+    color: #fff;
+}
+.wt-confirm-go--merge:hover {
+    background: #16a34a;
+}
+.wt-confirm-go--delete {
+    background: #dc2626;
+    color: #fff;
+}
+.wt-confirm-go--delete:hover {
+    background: #b91c1c;
+}
+
+/* ── Diff action + panel ────────────────────────────────────────────────── */
+
+/* The "Diff" button appears on a dirty worktree row (amber, matching the "N
+   changes" chip). When its panel is open, the button reads "Hide diff" and gets
+   an active treatment so the row that owns the panel is obvious. */
+.wt-action--diff {
+    color: var(--wt-warn);
+    border-color: rgba(245, 158, 11, 0.3);
+}
+.wt-action--diff:hover:not(:disabled) {
+    background: rgba(245, 158, 11, 0.08);
+}
+.wt-action--diff.is-active {
+    background: rgba(245, 158, 11, 0.14);
+    border-color: rgba(245, 158, 11, 0.45);
+}
+
+/* The diff panel is a right-side overlay within .wt-page (which is positioned
+   relative at z-index 20 in the worktrees state, so this child overlays the
+   branch rows without escaping the page). It's a fixed-width column pinned to
+   the right edge, leaving the project/branch list visible on the left so you
+   still have context while reviewing. */
+.wt-diff-overlay {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(60vw, 620px);
+    display: flex;
+    flex-direction: column;
+    background: var(--bg, #fff);
+    border-left: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+    box-shadow: -12px 0 36px -14px rgba(0, 0, 0, 0.22);
+    z-index: 30;
+    min-width: 0;
+}
+
+.wt-diff-panel {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
+}
+
+.wt-diff-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+}
+.wt-diff-title {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+.wt-diff-title-main {
+    font-size: 14px;
+    font-weight: 600;
+}
+.wt-diff-folder {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Cascadia Mono", monospace;
+    font-size: 11.5px;
+    color: var(--muted, #6b7280);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.wt-diff-close {
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+    background: transparent;
+    border-radius: 7px;
+    color: inherit;
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+}
+.wt-diff-close:hover {
+    background: var(--hover, rgba(0, 0, 0, 0.05));
+}
+
+.wt-diff-body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+}
+
+/* Left: the changed-file list. */
+.wt-diff-files {
+    border-right: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 8px 8px 12px;
+    background: var(--surface, #ffffff);
+    min-height: 0;
+}
+.wt-diff-col-head {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--faint, #9ca3af);
+    padding: 2px 4px 8px;
+}
+.wt-diff-file {
+    border: 0;
+    background: transparent;
+    color: var(--text-soft, #4b5563);
+    text-align: left;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Cascadia Mono", monospace;
+    font-size: 11.5px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.wt-diff-file:hover {
+    background: var(--hover, rgba(0, 0, 0, 0.05));
+    color: var(--text, #1a1a1a);
+}
+.wt-diff-file.is-selected {
+    background: color-mix(in srgb, var(--accent, #2563eb) 14%, transparent);
+    color: var(--accent, #2563eb);
+}
+
+.wt-diff-empty {
+    color: var(--muted, #6b7280);
+    font-size: 12px;
+    padding: 10px 6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.wt-diff-empty--error {
+    color: var(--wt-bad);
+}
+
+/* Right: the Monaco DiffEditor (read-only, side-by-side). */
+.wt-diff-viewer {
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    position: relative;
+    background: var(--bg, #fff);
+    overflow: hidden;
+}
+/* The editor wrapper must have an explicit height so Monaco's height="100%"
+   resolves to a real pixel value (not 0). Without this the DiffEditor mounts
+   with a 0-height container and renders nothing — the "flash then blank" bug.
+   This mirrors the working .code-diff wrapper used by DiffView in WorkArea. */
+.wt-diff-editor {
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+.wt-diff-viewer-empty {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    color: var(--muted, #6b7280);
+    font-size: 13px;
+    padding: 20px;
+    text-align: center;
+}
+.wt-diff-viewer-loading {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    color: var(--muted, #6b7280);
+    font-size: 13px;
+    gap: 8px;
+}
+
+/* ── Theme tokens for this page (declared here, used by the rules above and below) ──
+ * 🔴 This stylesheet has always written var(--text-soft, …) and var(--hover, …), but the app
+ * NEVER defines either — so every use fell back to a LIGHT-theme constant (#4b5563 text, a
+ * black-tinted hover): dim body text and an invisible hover in dark mode. They are derived here
+ * from the tokens the app DOES define (--text, --bg), so they follow the theme.
+ *
+ * The status colours (amber / green / red / blue / violet) were hard-coded light-theme hexes;
+ * each now has a light and a dark value, switched the way the app switches its theme: an
+ * explicit data-theme wins, else the OS preference.
+ * ──────────────────────────────────────────────────────────────────────── */
+.wt-page {
+    --text-soft: color-mix(in srgb, var(--text, #1a1a1a) 74%, var(--bg, #ffffff));
+    --hover: color-mix(in srgb, var(--text, #1a1a1a) 6%, transparent);
+    --wt-warn: #b45309;
+    --wt-ok: #15803d;
+    --wt-bad: #b91c1c;
+    --wt-info: #1d4ed8;
+    --wt-violet: #4f46e5;
+}
+:root[data-theme='dark'] .wt-page {
+    --wt-warn: #fbbf24;
+    --wt-ok: #4ade80;
+    --wt-bad: #f87171;
+    --wt-info: #7db4ff;
+    --wt-violet: #a5b4fc;
+}
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) .wt-page {
+        --wt-warn: #fbbf24;
+        --wt-ok: #4ade80;
+        --wt-bad: #f87171;
+        --wt-info: #7db4ff;
+        --wt-violet: #a5b4fc;
+    }
+}
+
+/* ── Disk hygiene: disk summary, grouped rows, cleanup dialogs ────────────── */
+
+.wt-disk {
+    margin: 0 0 16px;
+    padding: 10px 14px;
+    border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+    border-radius: 9px;
+    background: var(--surface, #fff);
+    font-size: 12.5px;
+    line-height: 1.5;
+}
+.wt-disk-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 28px;
+}
+.wt-disk-label {
+    flex: 0 0 150px;
+    color: var(--muted, #6b7280);
+}
+.wt-disk-value {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+.wt-disk-sub {
+    font-weight: 400;
+    color: var(--muted, #6b7280);
+}
+.wt-disk-pending {
+    font-weight: 400;
+    font-style: italic;
+    color: var(--muted, #6b7280);
+}
+.wt-disk-warn {
+    color: var(--wt-warn);
+}
+.wt-disk-label code,
+.wt-disk-sub code,
+.wt-disk-last code,
+.wt-disk-list code,
+.wt-cleanup-why code,
+.wt-cleanup-branchlist code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Cascadia Mono", monospace;
+    background: var(--surface-2, rgba(0, 0, 0, 0.06));
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 400;
+}
+.wt-disk-last {
+    margin-top: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+    color: var(--text-soft, #4b5563);
+    user-select: text;
+}
+.wt-disk-last + .wt-disk-last {
+    margin-top: 2px;
+    padding-top: 2px;
+    border-top: none;
+}
+.wt-disk-last summary {
+    width: fit-content;
+    margin-top: 2px;
+    color: var(--muted, #6b7280);
+    cursor: pointer;
+}
+.wt-disk-list {
+    margin: 6px 0 4px;
+    padding-left: 18px;
+}
+.wt-disk-list li {
+    margin: 2px 0;
+}
+
+/* Rows that are not plain branch worktrees. */
+.wt-branch-row.is-foreign {
+    border-style: dashed;
+}
+.wt-chip--review {
+    background: color-mix(in srgb, var(--accent, #2563eb) 12%, transparent);
+    color: var(--accent, #2563eb);
+}
+.wt-chip--muted,
+.wt-chip--kind {
+    background: var(--surface-2, rgba(0, 0, 0, 0.06));
+    color: var(--muted, #6b7280);
+}
+.wt-chip--size {
+    background: transparent;
+    border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
+    color: var(--text-soft, #4b5563);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Cascadia Mono", monospace;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Row groups: your worktrees / PR review checkouts / detached / outside ChatOSS. */
+.wt-group + .wt-group {
+    margin-top: 20px;
+}
+.wt-group-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0 0 6px;
+}
+.wt-group-title {
+    margin: 0;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--muted, #6b7280);
+}
+.wt-group-count {
+    padding: 0 6px;
+    border-radius: 10px;
+    background: var(--surface-2, rgba(0, 0, 0, 0.06));
+    color: var(--muted, #6b7280);
+    font-size: 11px;
+}
+.wt-group-size {
+    margin-left: auto;
+    color: var(--muted, #6b7280);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+}
+.wt-group-hint {
+    max-width: 680px;
+    margin: 0 0 8px;
+    color: var(--muted, #6b7280);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+/* Confirmations: the cleanup list and the scratch list. */
+.wt-confirm--wide {
+    max-width: 640px;
+}
+.wt-confirm-body .wt-confirm-warn {
+    display: block;
+}
+.wt-confirm-cancel:disabled,
+.wt-confirm-go:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+.wt-cleanup-list {
+    max-height: 300px;
+    margin: 0 0 14px;
+    padding: 0;
+    list-style: none;
+    overflow-y: auto;
+    border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+    border-radius: 8px;
+    user-select: text;
+}
+.wt-cleanup-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 12px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+}
+.wt-cleanup-item:last-child {
+    border-bottom: none;
+}
+.wt-cleanup-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.wt-cleanup-folder {
+    overflow: hidden;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Cascadia Mono", monospace;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.wt-cleanup-size {
+    color: var(--text-soft, #4b5563);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.wt-cleanup-why {
+    grid-column: 1 / -1;
+    color: var(--muted, #6b7280);
+    font-size: 11.5px;
+    line-height: 1.45;
+}
+.wt-cleanup-warn {
+    color: var(--wt-warn);
+}
+.wt-cleanup-branches {
+    margin: 0 0 14px;
+    font-size: 12px;
+}
+.wt-cleanup-subhead {
+    margin-bottom: 4px;
+    color: var(--text-soft, #4b5563);
+}
+.wt-cleanup-branchlist {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    user-select: text;
+}
+.wt-cleanup-foot {
+    margin: 0 0 16px;
+    color: var(--muted, #6b7280);
+    font-size: 12px;
+    line-height: 1.5;
+}

@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+
+# Vite build output
+dist/
+dist-ssr/
+
+# Tauri / Rust build artifacts
+src-tauri/target/
+
+# Packaged .aip artifacts (the source folders under dev/ are committed; the
+# zipped .aip they produce is a build output, rebuilt by scripts/native-smoke.sh)
+dev/*.aip
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS / editor cruft
+.DS_Store
+*.local
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+.chatoss/
+tmp/
+
+# Python (scripts/capture-cli-boot.py)
+__pycache__/
+*.pyc
+
+# TypeScript incremental build info
+*.tsbuildinfo

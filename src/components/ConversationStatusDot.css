@@ -1,0 +1,88 @@
+/* Status dot shown left of a conversation title in the sidebars. A fixed-width
+   slot keeps every row's title aligned whether the dot is one circle or the
+   three bouncing dots. Colors use the app's theme tokens so they read in both
+   light and dark. */
+.conv-status {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    flex: 0 0 auto;
+    width: 16px;
+    height: 14px;
+}
+
+.conv-status-dot {
+    border-radius: 50%;
+}
+
+/* Single dot for awaiting / done / idle. */
+.conv-status--awaiting .conv-status-dot,
+.conv-status--done .conv-status-dot,
+.conv-status--idle .conv-status-dot {
+    width: 7px;
+    height: 7px;
+}
+
+.conv-status--done .conv-status-dot {
+    background: var(--green);
+}
+
+.conv-status--awaiting .conv-status-dot {
+    background: var(--amber);
+    animation: conv-status-pulse 1.6s ease-in-out infinite;
+}
+
+/* Read / nothing pending: a faint hollow ring. */
+.conv-status--idle .conv-status-dot {
+    width: 6px;
+    height: 6px;
+    background: transparent;
+    border: 1.5px solid var(--border-strong);
+    opacity: 0.7;
+}
+
+/* Three small dots bouncing one-by-one while the AI is working. */
+.conv-status--running .conv-status-dot {
+    width: 3.5px;
+    height: 3.5px;
+    background: var(--text-2);
+    animation: conv-status-bounce 1.2s ease-in-out infinite;
+}
+.conv-status--running .conv-status-dot:nth-child(2) {
+    animation-delay: 0.16s;
+}
+.conv-status--running .conv-status-dot:nth-child(3) {
+    animation-delay: 0.32s;
+}
+
+@keyframes conv-status-bounce {
+    0%,
+    72%,
+    100% {
+        transform: translateY(1.5px);
+        opacity: 0.4;
+    }
+    36% {
+        transform: translateY(-2px);
+        opacity: 1;
+    }
+}
+
+@keyframes conv-status-pulse {
+    0%,
+    100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+    50% {
+        opacity: 0.5;
+        transform: scale(0.82);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .conv-status-dot {
+        animation: none !important;
+    }
+}

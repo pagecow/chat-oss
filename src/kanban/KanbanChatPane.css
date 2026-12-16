@@ -1,0 +1,648 @@
+/* ===================================================== Kanban chat pane
+   The middle column in Kanban mode: the active conversation's transcript +
+   composer. The conversation list lives in the library sidebar to the left, so
+   this pane is just the thread and the input.
+
+   It reuses the global chat primitives from App.css — .composer, .model-popover,
+   .msg, .thinking — so it reads identically to the main chat; this file adds the
+   pane layout plus the compact reasoning picker and token gauge. */
+
+.kanban-chat-pane {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    /* Let the composer's model/reasoning popovers open out of the pane without
+       being clipped (the thread clips itself). The z-index lifts the pane and
+       those popovers above the board so they're never hidden behind it. */
+    overflow: visible;
+    z-index: 6;
+    /* No top padding — the draggable titlebar below provides the top spacing. */
+    padding: 0 16px 12px;
+    background: var(--bg);
+}
+
+/* Draggable strip across the top of the pane (window move). Full-width via negative
+   margins that cancel the pane's side padding; content flows beneath it. Now a flex
+   row so the "Copy chat" button can sit at its right edge (the drag spacer fills the
+   rest so the strip stays draggable). */
+.kanban-chat-titlebar {
+    flex: 0 0 auto;
+    height: 38px;
+    margin: 0 -16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    /* Keep Copy chat close to the chat pane's right edge (which abuts the board —
+       the right "sidebar" in Kanban mode) so the button isn't parked far from it.
+       The gap right of the button is still draggable: the titlebar carries
+       data-tauri-drag-region and the button stays clickable. */
+    padding-right: 4px;
+}
+
+.kanban-titlebar-drag {
+    flex: 1 1 auto;
+    align-self: stretch;
+    min-width: 0;
+}
+
+.kanban-chat-pane::after {
+    content: "";
+    position: absolute;
+    top: 14px;
+    bottom: 14px;
+    right: 0;
+    width: 1px;
+    background: var(--border);
+}
+
+/* ------------------------------------------------------------------- transcript */
+
+.kanban-chat-thread {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 4px 0 8px;
+}
+
+.kanban-chat-messages {
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 8px 4px;
+}
+
+.kanban-chat-thread .msg-body {
+    font-size: 14px;
+    line-height: 1.62;
+}
+
+.kanban-chat-thread .msg-body pre {
+    max-width: 100%;
+    overflow: auto;
+}
+
+/* The user bubble is click-to-edit & resend (like the Chat section), but unlike
+   it the full prompt wraps here instead of clamping to 3 lines. */
+.kanban-chat-bubble {
+    cursor: pointer;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-size: 14px;
+    line-height: 1.5;
+    transition: border-color 130ms ease, box-shadow 130ms ease;
+}
+
+.kanban-chat-bubble:hover {
+    border-color: var(--border-strong);
+}
+
+.kanban-chat-bubble:focus-visible {
+    outline: 0;
+    border-color: var(--focus-border);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+/* Inline edit-and-resend box: the same composer shell as the bottom input (so it
+   carries the identical reasoning + model controls), sized to the message column
+   (the global .composer caps at 760px and centres — undo that here). */
+.kanban-chat-edit {
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding: 8px;
+    border-radius: 14px;
+}
+
+.kanban-chat-welcome {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 8px;
+    padding: 24px 16px;
+}
+
+.kanban-chat-welcome h1 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.kanban-chat-welcome p {
+    margin: 0;
+    max-width: 320px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.55;
+}
+
+/* -------------------------------------------------------------------- composer */
+
+.kanban-chat-composer {
+    flex: 0 0 auto;
+    /* Override the main composer's own centering: cap the width for readability
+       and centre it within the (resizable) pane. */
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 8px;
+    border-radius: 14px;
+}
+
+.kanban-chat-composer .composer-input,
+.kanban-chat-edit .composer-input {
+    font-size: 14px;
+    max-height: 200px;
+}
+
+.kanban-chat-composer .composer-row,
+.kanban-chat-edit .composer-row {
+    gap: 8px;
+}
+
+.kanban-chat-composer .composer-controls,
+.kanban-chat-composer .composer-actions,
+.kanban-chat-edit .composer-controls,
+.kanban-chat-edit .composer-actions {
+    gap: 6px;
+}
+
+/* The pane is narrow — keep the family name short so it and the param tag both
+   fit on the composer line. */
+.kanban-chat-composer .model-name-text,
+.kanban-chat-edit .model-name-text {
+    max-width: 110px;
+}
+
+/* Cap the model popover to the pane's (variable) width so it stays inside the
+   pane instead of spilling over the neighbouring columns. Matches the Chat
+   composer's 360px so a row's capability pills fit on one line (the invisible
+   per-row Delete button reserves ~60px, which 320px couldn't spare). */
+.kanban-chat-pane .model-popover {
+    width: 360px;
+    max-width: calc(var(--kanban-chat-pane-w, 360px) - 24px);
+}
+
+/* The param sub-picker is a touch wider so a row's capability pills fit on one
+   line (same source-order win as the rule above; equal specificity). Still capped
+   to the pane width by the rule above, with the edge-clamp keeping it in view. */
+.kanban-chat-pane .model-popover-param {
+    width: 300px;
+}
+
+.kanban-chat-pane .model-list {
+    max-height: 38vh;
+}
+
+/* Reasoning picker — same pill + upward popover shape as the model selector. A
+   mode-colored dot (fire = Fast, blue = Thinking) carries the cue. */
+.reasoning-selector {
+    position: relative;
+    display: flex;
+    align-items: center;
+    /* Never shrink below the pill's content, or the nowrap "Thinking" label spills
+       past the pill's rounded edge when the pane is narrow. */
+    flex: 0 0 auto;
+}
+
+.kanban-chat-composer .reasoning-pill {
+    gap: 5px;
+    padding: 0 9px;
+    font-size: 11.5px;
+}
+
+.reasoning-dot {
+    width: 7px;
+    height: 7px;
+    flex: 0 0 auto;
+    border-radius: 999px;
+    background: var(--fire);
+    transition: background 130ms ease;
+}
+
+.reasoning-pill.is-thinking .reasoning-dot {
+    background: var(--blue);
+}
+
+.reasoning-pill-name {
+    white-space: nowrap;
+}
+
+.reasoning-popover {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 0;
+    min-width: 196px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 5px;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    background: var(--elevated);
+    box-shadow: var(--shadow);
+    z-index: 30;
+    /* Reuses the model popover's entrance keyframes (defined in App.css). */
+    animation: popover-in 120ms ease;
+}
+
+/* Flip below the trigger when there isn't room above (e.g. trigger near top of screen). */
+.reasoning-popover.drop-down {
+    top: calc(100% + 8px);
+    bottom: auto;
+    animation: popover-in-down 120ms ease;
+}
+
+.reasoning-opt {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    transition: background 120ms ease;
+}
+
+.reasoning-opt:hover,
+.reasoning-opt.active {
+    background: var(--surface-2);
+}
+
+/* Thinking-locked models: the Fast row can't be chosen (reasoning is mandatory). */
+.reasoning-opt:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.reasoning-opt:disabled:hover {
+    background: transparent;
+}
+
+.reasoning-check {
+    flex: 0 0 auto;
+    width: 12px;
+    color: var(--accent);
+    font-size: 11px;
+}
+
+.reasoning-opt-main {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+
+.reasoning-opt-name {
+    font-size: 12.5px;
+    font-weight: 500;
+}
+
+.reasoning-opt-sub {
+    font-size: 11px;
+    color: var(--muted);
+}
+
+/* Reasoning-effort trigger (right of the model selector). Plain-text style that
+   matches the model selector: no pill background, no colored dot — just the
+   effort label + a caret, transparent until hover. Global (not pane-scoped) so
+   every chat composer — Chat, Kanban, Code, Models, Connect, Auto — picks it up
+   from the shared EffortSelector component. */
+.effort-selector {
+    position: relative;
+}
+
+.effort-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    min-width: 0;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12px;
+    font-family: var(--mono);
+    cursor: pointer;
+    transition: background 130ms ease, color 130ms ease;
+}
+
+.effort-btn:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.effort-btn-name {
+    white-space: nowrap;
+    color: var(--text);
+}
+
+.effort-popover {
+    left: 0;
+    right: auto;
+}
+
+/* --------------------------------------------------------------- plan checklist
+   The agent's to-do list for a complex build, ticked off live as each step lands
+   (see useKanbanChat's applyPlan). */
+
+.plan-checklist {
+    margin-top: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface-2);
+}
+
+.plan-title {
+    margin-bottom: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.plan-steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.plan-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--muted);
+    transition: color 130ms ease;
+}
+
+.plan-step-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    margin-top: 1px;
+    color: var(--faint);
+}
+
+/* Pending is muted; running pops in blue; done settles with an accent check;
+   error flags in the danger colour. */
+.plan-step.is-running {
+    color: var(--text);
+}
+
+.plan-step.is-running .plan-step-icon {
+    color: var(--blue);
+}
+
+.plan-step.is-done {
+    color: var(--text-2);
+}
+
+.plan-step.is-done .plan-step-icon {
+    color: var(--accent);
+}
+
+.plan-step.is-error {
+    color: var(--text-2);
+}
+
+.plan-step.is-error .plan-step-icon {
+    color: var(--danger);
+}
+
+@keyframes plan-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.plan-spinner {
+    transform-origin: center;
+    animation: plan-spin 0.7s linear infinite;
+}
+
+/* ---------------------------------------------------------------- token gauge */
+
+/* The footer line BELOW the composer: project selector (left) ⟷ token gauge
+   (right). The project selector reads as plain muted text, like the token count
+   — no chip/button background. */
+.kanban-chat-hint {
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 4px 0;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+/* Keep the token gauge monospaced (it used to inherit mono from this row). */
+.kanban-chat-hint .composer-hint__tokens {
+    font-family: var(--mono);
+}
+
+.project-selector {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+
+/* Base trigger = plain text; sized to read like the token count beside it. */
+.project-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    max-width: 220px;
+    padding: 2px 3px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--sans);
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: color 130ms ease, background 130ms ease;
+}
+
+.project-trigger:hover,
+.project-trigger[aria-expanded='true'] {
+    background: transparent;
+    color: var(--text);
+}
+
+.project-trigger-icon {
+    display: inline-flex;
+    flex: 0 0 auto;
+    color: var(--muted);
+}
+
+.project-trigger-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.project-trigger.is-none .project-trigger-name {
+    color: var(--muted);
+}
+
+.project-caret {
+    flex: 0 0 auto;
+    opacity: 0.5;
+}
+
+/* Opens upward (the composer sits at the bottom) and left-aligned to the trigger,
+   so it can't spill off the right of the narrow pane. */
+.project-popover {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 0;
+    width: 264px;
+    max-width: calc(var(--kanban-chat-pane-w, 360px) - 24px);
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border-strong);
+    border-radius: 14px;
+    background: var(--elevated);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+    z-index: 40;
+    animation: popover-in 120ms ease;
+}
+
+.project-search {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 11px;
+    border-bottom: 1px solid var(--border);
+}
+
+.project-search-icon {
+    display: inline-flex;
+    flex: 0 0 auto;
+    color: var(--muted);
+}
+
+.project-search input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font-size: 13px;
+}
+
+.project-search input:focus {
+    outline: 0;
+}
+
+.project-search input::placeholder {
+    color: var(--muted);
+}
+
+.project-list {
+    max-height: 40vh;
+    overflow: auto;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.project-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 8px 9px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.project-row:hover {
+    background: var(--surface-2);
+}
+
+.project-row.active {
+    background: var(--surface-2);
+}
+
+.project-row-icon {
+    display: inline-flex;
+    flex: 0 0 auto;
+    color: var(--muted);
+}
+
+.project-row-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.project-row-check {
+    display: inline-flex;
+    flex: 0 0 auto;
+    color: var(--green);
+}
+
+.project-empty {
+    padding: 9px 10px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+/* The "New project" / "Don't work in a project" actions, separated from the list. */
+.project-divider {
+    height: 1px;
+    margin: 4px 6px;
+    background: var(--border);
+}
+
+.project-action {
+    color: var(--text-2);
+}
+
+.project-action .project-row-icon {
+    color: var(--text-2);
+}
+
+/* The name-project modal is a compact prompt — narrower than the default modal. */
+.name-project-modal {
+    width: min(100%, 380px);
+}
+
+.name-project-body {
+    gap: 10px;
+}

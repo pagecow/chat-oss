@@ -1,0 +1,252 @@
+/* IDE project-content Search / Replace. Scoped away from Agent and Create. */
+.code-shell--ide .code-ide-search-host {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+.code-shell--ide .code-ide-search-host.is-hidden {
+    display: none;
+}
+.code-shell--ide .code-ide-search {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    margin: 0 -10px -12px;
+    padding: 0 10px 12px;
+    overflow: hidden;
+}
+.code-shell--ide .code-ide-search-title {
+    flex: 0 0 32px;
+    display: flex;
+    align-items: center;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+.code-shell--ide .code-ide-search-inputs {
+    flex: 0 0 auto;
+    display: grid;
+    gap: 6px;
+    padding-bottom: 8px;
+}
+.code-shell--ide .code-ide-search-field-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 2px;
+}
+.code-shell--ide .code-ide-search-replace-toggle {
+    flex: 0 0 20px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+}
+.code-shell--ide .code-ide-search-field {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--surface-1, var(--bg));
+}
+.code-shell--ide .code-ide-search-field:focus-within {
+    border-color: var(--blue);
+}
+.code-shell--ide .code-ide-search-field input,
+.code-shell--ide .code-ide-replace-field input {
+    min-width: 0;
+    width: 100%;
+    height: 28px;
+    padding: 0 7px;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+    font-size: 12px;
+}
+.code-shell--ide .code-ide-search-options {
+    flex: 0 0 auto;
+    display: flex;
+    gap: 1px;
+    padding-right: 3px;
+}
+.code-shell--ide .code-ide-search-option {
+    width: 24px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.code-shell--ide .code-ide-search-option.active {
+    background: color-mix(in srgb, var(--blue) 17%, transparent);
+    color: var(--blue);
+}
+.code-shell--ide .code-ide-replace-field {
+    margin-left: 22px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--surface-1, var(--bg));
+}
+.code-shell--ide .code-ide-replace-field:focus-within {
+    border-color: var(--blue);
+}
+.code-shell--ide .code-ide-search-summary {
+    flex: 0 0 auto;
+    min-height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 11px;
+}
+.code-shell--ide .code-ide-search-replace-all,
+.code-shell--ide .code-ide-search-file-replace,
+.code-shell--ide .code-ide-replace-confirm button {
+    flex: 0 0 auto;
+    padding: 3px 6px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text);
+    font-size: 10px;
+    cursor: pointer;
+}
+.code-shell--ide .code-ide-search-replace-all:disabled,
+.code-shell--ide .code-ide-search-file-replace:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+.code-shell--ide .code-ide-search-empty,
+.code-shell--ide .code-ide-search-status,
+.code-shell--ide .code-ide-search-warning,
+.code-shell--ide .code-ide-search-notice,
+.code-shell--ide .code-ide-search-error {
+    flex: 0 0 auto;
+    padding: 8px 4px;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.45;
+}
+.code-shell--ide .code-ide-search-error {
+    color: var(--red, #d73a49);
+}
+.code-shell--ide .code-ide-search-warning,
+.code-shell--ide .code-ide-replace-confirm {
+    color: var(--amber, #9a6700);
+}
+.code-shell--ide .code-ide-replace-confirm {
+    flex: 0 0 auto;
+    display: grid;
+    gap: 8px;
+    margin-bottom: 6px;
+    padding: 8px;
+    border: 1px solid color-mix(in srgb, var(--amber, #9a6700) 40%, transparent);
+    border-radius: 6px;
+    font-size: 11px;
+}
+.code-shell--ide .code-ide-replace-confirm > div {
+    display: flex;
+    justify-content: flex-end;
+    gap: 5px;
+}
+.code-shell--ide .code-ide-replace-confirm button.danger {
+    border-color: var(--red, #d73a49);
+    color: var(--red, #d73a49);
+}
+.code-shell--ide .code-ide-search-results {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+.code-shell--ide .code-ide-search-file {
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+}
+.code-shell--ide .code-ide-search-file summary {
+    min-width: 0;
+    min-height: 28px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    list-style: none;
+    cursor: pointer;
+    color: var(--text);
+    font-size: 11px;
+}
+.code-shell--ide .code-ide-search-file summary::-webkit-details-marker {
+    display: none;
+}
+.code-shell--ide .code-ide-search-file:not([open]) summary > svg:first-child {
+    transform: rotate(-90deg);
+}
+.code-shell--ide .code-ide-search-file-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    direction: rtl;
+    text-align: left;
+}
+.code-shell--ide .code-ide-search-file-count {
+    color: var(--muted);
+    font-size: 10px;
+}
+.code-shell--ide .code-ide-search-file-replace {
+    padding: 1px 4px;
+    opacity: 0.75;
+}
+.code-shell--ide .code-ide-search-match {
+    width: 100%;
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 3px 4px 3px 18px;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+}
+.code-shell--ide .code-ide-search-match:hover,
+.code-shell--ide .code-ide-search-match:focus-visible {
+    background: var(--hover);
+    outline: 0;
+}
+.code-shell--ide .code-ide-search-line {
+    flex: 0 0 25px;
+    color: var(--muted);
+    font: 9px/1.5 var(--font-mono, monospace);
+    text-align: right;
+}
+.code-shell--ide .code-ide-search-match-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre;
+    font: 11px/1.5 var(--font-mono, monospace);
+}
+.code-shell--ide .code-ide-search-match-text mark {
+    padding: 0;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--yellow, #bf8700) 28%, transparent);
+    color: inherit;
+}

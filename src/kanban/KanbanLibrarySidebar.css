@@ -1,0 +1,501 @@
+/* ===================================================== Kanban library sidebar
+   The leftmost column in Kanban mode: a combined project + chat browser. It
+   reuses the Chat sidebar's primitives (.sidebar-menu, .conversation-row,
+   .conversation-more, .folder-caret, .sidebar-footer, .connection-status) so it
+   reads like the rest of the app; only the project/chat tree is unique here. */
+
+.kanban-library {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    /* Clear the macOS traffic lights + the floating sidebar toggle, matching the
+       Chat section's sidebar. */
+    padding: 50px 10px 12px;
+    overflow: hidden;
+    background: var(--bg-sidebar);
+}
+
+.kanban-library::after {
+    content: "";
+    position: absolute;
+    top: 14px;
+    bottom: 14px;
+    right: 0;
+    width: 1px;
+    background: var(--border);
+}
+
+.kanban-library-actions {
+    flex: 0 0 auto;
+}
+
+/* Project sort segmented control (Recent | A–Z), mirrors the branch/model sort. */
+.kanban-lib-sort-row {
+    display: flex;
+    justify-content: center;
+    padding: 2px 6px 4px;
+}
+
+.kanban-lib-sort-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+}
+
+.kanban-lib-sort-toggle button {
+    border: 0;
+    border-radius: 6px;
+    padding: 3px 9px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 11px;
+    font-family: var(--mono);
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+}
+
+.kanban-lib-sort-toggle button.active {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+/* ------------------------------------------------------------- project + chat tree */
+
+.kanban-library-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px 0 8px;
+}
+
+.kanban-lib-group {
+    display: flex;
+    flex-direction: column;
+}
+
+/* Drag a chat over a project group to move it there — mirrors the Chat section's
+   folder drop highlight. */
+.kanban-lib-group.drop-target {
+    background: color-mix(in srgb, var(--blue) 12%, transparent);
+    outline: 1.5px dashed color-mix(in srgb, var(--blue) 60%, var(--border));
+    outline-offset: -2px;
+    border-radius: var(--radius);
+}
+
+/* A project header row: caret · name (opens the board) · options. */
+.kanban-lib-project {
+    position: relative;
+    display: flex;
+    align-items: center;
+    border-radius: var(--radius);
+    color: var(--text-2);
+}
+
+.kanban-lib-project:hover {
+    background: var(--surface-2);
+}
+
+/* The active project = the board currently open in the board pane. */
+.kanban-lib-project.active {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.kanban-lib-project.active .kanban-lib-project-name {
+    color: var(--text);
+    font-weight: 600;
+}
+
+.kanban-lib-caret-btn {
+    flex: 0 0 auto;
+    width: 22px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--faint);
+}
+
+.kanban-lib-caret-btn:hover {
+    color: var(--text);
+}
+
+.kanban-lib-project-open {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 8px 8px 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+}
+
+.kanban-lib-project-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    font-weight: 550;
+    color: var(--text);
+}
+
+.kanban-lib-noproject-name {
+    color: var(--muted);
+    font-weight: 500;
+}
+
+/* Only used by the "No project" pseudo-group now — real projects show the "+"
+   below instead (see .kanban-lib-add). */
+.kanban-lib-count {
+    flex: 0 0 auto;
+    min-width: 16px;
+    padding: 0 5px;
+    color: var(--faint);
+    font-size: 11px;
+    font-family: var(--mono);
+    text-align: center;
+}
+
+/* "+" button at the FAR RIGHT of a project row — starts a new chat in that
+   project. It appears only on row hover (same pattern as the Chat sidebar's
+   conversation-more), leaving the row clean at rest. Right-click the project
+   name to rename or delete. */
+.kanban-lib-add {
+    flex: 0 0 auto;
+    width: 22px;
+    height: 22px;
+    margin-right: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--faint);
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0;
+}
+
+.kanban-lib-project:hover .kanban-lib-add,
+.kanban-lib-add:focus-visible {
+    opacity: 1;
+}
+
+.kanban-lib-add:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+/* The chats nested under a project — indented with a guide line, like a folder. */
+.kanban-lib-chats {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin: 1px 0 3px 13px;
+    padding-left: 10px;
+    border-left: 1px solid var(--border);
+}
+
+.kanban-lib-empty-chats {
+    padding: 6px 10px;
+    color: var(--faint);
+    font-size: 11px;
+}
+
+.kanban-library-footer {
+    flex: 0 0 auto;
+}
+
+/* ───────────────────────────────────────────────────────────── Spaces
+   A row of filter bubbles between Search and the Recent/A–Z toggle (owner's
+   placement spec). "All" is a pill; each Space is a circle tinted with its
+   accent (its letter stays legible via readableTextOn — theme-independent by
+   construction, same as Kanban label chips); ＋ is a dashed circle that opens
+   the create sheet. The row WRAPS instead of hiding Spaces behind an overflow
+   menu — every Space is always one click away. */
+
+.kanban-lib-spaces {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 2px 6px 6px;
+}
+
+.kanban-lib-spaces-title {
+    padding: 0 2px;
+    color: var(--faint);
+    font-size: 11px;
+    font-weight: 600;
+    font-family: var(--mono);
+}
+
+.kanban-lib-spaces-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.kanban-space-bubble {
+    width: 26px;
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: transparent;
+    font-size: 11px;
+    font-weight: 700;
+    font-family: var(--sans);
+    line-height: 1;
+    /* A Space bubble is draggable (click-hold, move left/right to reorder) — the
+       grab cursor is the affordance; the sentinels below stay plain pointers. */
+    cursor: grab;
+    transition: box-shadow 120ms ease, transform 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.kanban-space-bubble:active {
+    transform: scale(0.94);
+}
+
+/* …and it must not do the pressed-in shrink while it is being dragged. */
+.kanban-space-bubble.is-dragging:active {
+    transform: none;
+}
+
+/* Sentinels are not draggable: All filters, ＋ creates. */
+.kanban-space-bubble.is-all,
+.kanban-space-bubble.is-add {
+    cursor: pointer;
+}
+
+/* The All pill — same geometry as the circles, but wide enough for the word. */
+.kanban-space-bubble.is-all {
+    width: auto;
+    min-width: 26px;
+    padding: 0 9px;
+    background: var(--surface-2);
+    color: var(--text-2);
+    border-color: var(--border);
+}
+
+.kanban-space-bubble.is-all:hover {
+    color: var(--text);
+}
+
+.kanban-space-bubble.is-all.active {
+    background: var(--surface);
+    color: var(--text);
+    border-color: var(--border-strong);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+/* A Space bubble's background/text come from inline styles (accent hex +
+   computed-contrast letter); the state ring is themed here so both themes get a
+   clear "you are here" outline. */
+.kanban-space-bubble.active {
+    box-shadow:
+        0 0 0 2px var(--bg-sidebar),
+        0 0 0 4px var(--border-strong);
+}
+
+/* The grabbed bubble is "in the air": grabbing cursor, a lifted shadow (placed
+   AFTER the active ring so a dragged bubble — active or not — reads as lifted,
+   not ringed), above its neighbours. No transform here — the live preview moves
+   bubbles with an INLINE FLIP transform (see the sidebar's layout effect), which
+   would beat any transform this rule set. */
+.kanban-space-bubble.is-dragging {
+    cursor: grabbing;
+    z-index: 3;
+    box-shadow: 0 2px 7px rgba(0, 0, 0, 0.3);
+}
+
+.kanban-space-bubble.is-add {
+    border: 1.5px dashed var(--border-strong);
+    color: var(--muted);
+    font-size: 15px;
+    font-weight: 500;
+}
+
+.kanban-space-bubble.is-add:hover {
+    background: var(--surface-2);
+    border-color: var(--text-2);
+    color: var(--text);
+}
+
+/* Empty Space (no living members) — the projects exist, they just aren't in this
+   Space, so offer the edit sheet rather than a generic "no projects" dead end. */
+.kanban-lib-space-empty {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-start;
+    padding: 10px 12px;
+    color: var(--faint);
+    font-size: 12px;
+}
+
+.kanban-lib-space-empty-add {
+    border: 0;
+    padding: 4px 10px;
+    border-radius: 7px;
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.kanban-lib-space-empty-add:hover {
+    background: var(--surface);
+    color: var(--text);
+}
+
+/* Search dead-end inside a Space: retry the same query across ALL projects. */
+.kanban-search-escape {
+    margin: 4px 8px;
+    padding: 5px 10px;
+    border: 0;
+    border-radius: 7px;
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.kanban-search-escape:hover {
+    background: var(--surface);
+    color: var(--text);
+}
+
+/* ────────────────────────────────────────────── Space create / edit sheet
+   Reuses the shared modal chrome (.modal-overlay/.modal/.field from App.css);
+   only the swatch grid, membership checklist, and danger button are local. */
+
+.space-modal {
+    width: min(100%, 420px);
+}
+
+.space-modal-body {
+    gap: 14px;
+}
+
+.space-swatches {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 8px;
+    margin-top: 4px;
+}
+
+.space-swatch {
+    width: 28px;
+    height: 28px;
+    border: 2px solid transparent;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: transform 100ms ease, box-shadow 100ms ease;
+}
+
+.space-swatch:hover {
+    transform: scale(1.08);
+}
+
+.space-swatch.active {
+    border-color: var(--elevated);
+    box-shadow: 0 0 0 2px var(--text-2);
+}
+
+.space-members-count {
+    color: var(--muted);
+    font-weight: 500;
+}
+
+.space-project-filter {
+    margin-top: 4px;
+    margin-bottom: 8px;
+}
+
+.space-projects {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 220px;
+    overflow: auto;
+    margin-top: 4px;
+    padding: 6px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--bg);
+}
+
+.space-project-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: 6px;
+    color: var(--text-2);
+    font-size: 13px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.space-project-row:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.space-project-row input[type='checkbox'] {
+    accent-color: var(--accent);
+    margin: 0;
+}
+
+.space-project-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.space-projects-empty {
+    padding: 8px 10px;
+    color: var(--faint);
+    font-size: 12px;
+}
+
+/* Delete-space sits alone on the footer's left — destructive but secondary
+   (the Space is only a filter; its projects survive). */
+.space-delete {
+    border: 0;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--danger);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.space-delete:hover {
+    background: color-mix(in srgb, var(--danger) 12%, transparent);
+}

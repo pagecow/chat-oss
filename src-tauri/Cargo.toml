@@ -1,0 +1,153 @@
+[package]
+name = "chat-oss"
+version = "1.37.0"
+edition = "2021"
+description = "Local desktop chat app powered by Ollama"
+license = "MIT"
+# `cargo run` with no args must stay the desktop app (the chat-oss bin), never
+# the chatoss CLI bin added alongside it.
+default-run = "chat-oss"
+
+# The desktop app binary. Declared explicitly (rather than relying on the
+# src/main.rs convention) because this package now ships TWO binaries.
+[[bin]]
+name = "chat-oss"
+path = "src/main.rs"
+
+# The `chatoss` command (chatoss launch opencode|claude|codex). Bundled
+# into ChatOSS.app/Contents/MacOS next to the app; surfaced on PATH by
+# launch_install_cli (Settings → General → "Install chatoss command"). Shares
+# the launch.rs implementation via the lib target (src/lib.rs).
+[[bin]]
+name = "chatoss"
+path = "src/chatoss_cli/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# "unstable" enables multi-webview (Window::add_child) — the mechanism behind
+# the embedded-webview capability (in-app browser surfaces). See
+# docs/native-surfaces-phase1-embedded-webview.md.
+tauri = { version = "2", features = ["unstable"] }
+tauri-plugin-decorum = "1"
+# Real interactive terminal (Code section): cross-platform PTY, backend-generated
+# session ids, and base64 framing for raw PTY bytes over Tauri events.
+portable-pty = "0.8"
+# tokio::time::timeout — deadlines on terminal_paste/terminal_key (the wedged
+# async command that hung the Launch turn live: an invoke that never resolves
+# must fail bounded, never park a spawn). Tauri already runs on tokio and it is
+# in the lock via tauri itself; only the "time" feature is requested.
+tokio = { version = "1", features = ["time"] }
+uuid = { version = "1", features = ["v4"] }
+base64 = "0.22"
+rusqlite = { version = "0.40.1", features = ["bundled"] }
+# "Bring your own API key" chat streaming (Settings → API Keys): the desktop
+# proxies the user's own OpenAI-compatible endpoint through Rust (no webview CORS).
+# rustls-tls avoids a system OpenSSL dependency; `stream` gives bytes_stream().
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+futures-util = "0.3"
+# Strips Windows' \\?\ extended-length prefix from canonicalized paths before
+# they reach git argv or the UI (simplify_path in main.rs). Git-for-Windows
+# misparses \\?\ as UNC. Already in the tree transitively; no-op on macOS/Linux.
+dunce = "1"
+# Filesystem watcher for .aip apps with the fileAccess capability
+# (window.chatoss.files.watch → the `app_watch_start`/`app_watch_stop` commands).
+# Debounced in the JS bridge; Rust emits a Tauri event per batch of changes.
+# Only paths inside a folder the app picked via pickFolder() may be watched.
+notify = "6"
+regex = "1"
+# OS-keychain-backed secrets for .aip apps with the `secrets` capability
+# (window.chatoss.secrets.set/get/delete/list → the secrets_* commands in
+# secrets.rs). macOS Keychain / Windows Credential Manager / Linux Secret
+# Service; values never touch SQLite or localStorage.
+keyring = "3"
+# sha2: content-addressing for the blobs/ offload store (RC-1 — oversized
+# message payloads live on disk under blobs/<sha256>). chrono: UTC date stamps
+# for the nightly VACUUM INTO backups (RC-5). Both already in the tree
+# transitively; pinning to those resolutions pulls no new versions.
+sha2 = "0.10"
+# HMAC-SHA256 for AWS SigV4 request signing (ChatOSS Drive cloud backup).
+# Pairs with sha2 0.10; used instead of hand-rolling HMAC in drive_backup.rs.
+hmac = "0.12"
+chrono = "0.4"
+# Arrow-key model picker for `chatoss launch` (launch_picker.rs) — raw-mode
+# terminal input + a redrawn list, the same interaction `ollama launch` has.
+# 🔴 Used ONLY by the `chatoss` CLI binary, never on the desktop app's startup
+# path: it is linked into both bins (launch.rs lives in the shared lib) but the
+# app never calls into it. crossterm is the cross-platform choice on purpose —
+# its `windows` feature drives the Win32 console the same way termios drives
+# Unix, so the picker works on Windows + Linux too (golden rule 9).
+crossterm = "0.29"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-shell = "2"
+tauri-plugin-fs = "2"
+tauri-plugin-dialog = "2"
+# Custom URL scheme (chatoss://) for the cloud-auth deep-link handoff: the
+# browser redirects to chatoss://auth?code=… (bootstrap) or
+# chatoss://auth/callback?code=… (OAuth/PKCE), and the OS launches the desktop
+# app with that URL. The plugin registers the scheme per-OS (macOS Info.plist
+# CFBundleURLTypes, Windows registry, Linux .desktop file) and emits a
+# `deep-link://new-url` event the frontend listens for.
+tauri-plugin-deep-link = "2"
+# Single-instance plugin (with the deep-link feature) — REQUIRED for cloud sign-in
+# on Linux + Windows. On those platforms a chatoss:// deep link launches a NEW
+# process with the URL as a command-line arg (unlike macOS, which delivers it to
+# the running app via RunEvent::Opened). Without this plugin the URL goes to a
+# throwaway second instance, the real app never receives it, and the sign-in
+# silently does nothing. The plugin routes the URL to the already-running instance
+# and fires the `deep-link://new-url` event there. MUST be the first plugin
+# registered (per Tauri docs). macOS is included so the deep-link feature compiles
+# uniformly, but it's a no-op there (macOS already routes to the running app).
+[target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+# In-app auto-update (the dock's Update button): the updater plugin fetches the
+# signed updater manifest (tauri.conf.json plugins.updater.endpoints), verifies
+# each artifact's minisign signature against plugins.updater.pubkey, downloads
+# it with progress, and installs in place. tauri-plugin-process gives the JS
+# `relaunch()` used to restart into the freshly-installed version.
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+# OS notifications for .aip apps with the "notifications" capability
+# (window.chatoss.notifications.send → the `notify` command in main.rs). The
+# capability is prompt-gated in ChatOSS's own approval layer; this plugin just
+# renders the banner via the OS notification center.
+tauri-plugin-notification = "2"
+# System clipboard for .aip apps with the "clipboardRead" / "clipboardWrite"
+# capabilities (window.chatoss.clipboard.readText/writeText → the
+# `clipboard_read_text` / `clipboard_write_text` commands in main.rs). Both are
+# prompt-gated in ChatOSS's own approval layer; this plugin just reads/writes the
+# OS clipboard from Rust (host code calls our commands — the sandboxed app frame
+# never reaches the plugin's JS API directly).
+tauri-plugin-clipboard-manager = "2"
+# Global (system-wide) keyboard shortcuts for .aip apps with the "globalShortcut"
+# capability. Accelerators are declared in the manifest and prompt-gated on first
+# registration (register_global_shortcut in main.rs); a single plugin handler emits
+# the fired accelerator to the frontend, which routes it to the app's callback.
+tauri-plugin-global-shortcut = "2"
+
+# ── macOS Dock-icon right-click menu (multi-window) ──────────────────────────
+# Tauri 2.11.5 exposes NO set-dock-menu API (only set_dock_visibility) and seals
+# muda's NSMenu internals, and the Dock menu is only reachable via the
+# NSApplicationDelegate applicationDockMenu: method — which tao's delegate doesn't
+# implement. So src/dock_menu.rs builds the menu with muda (its item fires through
+# Tauri's global MenuEvent → on_menu_event, keyed by id) and adds applicationDockMenu:
+# to tao's live delegate class via objc2, returning that NSMenu. All three crates
+# are ALREADY in the tree transitively (muda + objc2 via tauri/tao); the caret
+# versions below unify with those exact resolutions (muda 0.19.3, objc2 0.6.4,
+# objc2-app-kit 0.3.2), so no new crate versions are pulled and muda stays a single
+# crate sharing one MenuEvent channel with Tauri.
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = "0.19"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = ["NSApplication"] }
+
+# libc for Unix process-group control (setsid + kill(-pgid)) in pty.rs — lets Stop
+# terminate an agent command's entire pipeline instead of just the shell. libc is
+# already in the tree transitively (portable-pty → nix → libc); the caret pins to
+# that resolution so no new version is pulled.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

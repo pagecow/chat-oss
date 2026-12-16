@@ -1,0 +1,24 @@
+{
+     "identifier": "default",
+     "description": "Default capabilities for ChatOSS",
+     "windows": ["main", "main-*"],
+     "permissions": [
+         "core:default",
+         "core:window:allow-start-dragging",
+         "core:window:allow-set-theme",
+         "core:window:allow-set-position",
+         "core:window:allow-set-size",
+         "core:window:allow-set-focus",
+         "core:window:allow-maximize",
+         "shell:allow-open",
+         "shell:default",
+         "fs:default",
+         "dialog:default",
+         "deep-link:default",
+         "updater:default",
+         "process:default",
+         "notification:default",
+         "clipboard-manager:default",
+         "global-shortcut:default"
+     ]
+}

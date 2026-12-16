@@ -1,0 +1,55 @@
+{
+  "format": "chatoss-cli-boot-stream-v1",
+  "cli": "claude",
+  "cliVersion": "2.1.258 (Claude Code)",
+  "variant": "direct",
+  "capturedAt": "2026-09-02T17:17:41Z",
+  "captureDurationMs": 30417,
+  "cols": 120,
+  "rows": 34,
+  "command": "/Users/example-user/.local/bin/claude",
+  "cwd": "/Users/example-user/Documents/chat-oss-projects/chat-oss/.chatoss/worktrees/chat-oss-4ede3575",
+  "shell": null,
+  "authPresent": false,
+  "exitCode": null,
+  "queryRepliesSent": 0,
+  "notes": "CLI exec'd straight into the PTY (what `chatoss launch` does after the launcher banner).",
+  "chunks": [
+    {
+      "b64": "GzcbW3IbOBtbPzI1aA==",
+      "tMs": 270
+    },
+    {
+      "b64": "G1s/MTA0OWgbWzJKG1tIG1s/MTAwMGgbWz8xMDAyaBtbPzEwMDNoG1s/MTAwNmgbWz8yNWw=",
+      "tMs": 329
+    },
+    {
+      "b64": "G1s/MjAwNGgbWz8xMDA0aBtbPzIwMzFo",
+      "tMs": 332
+    },
+    {
+      "b64": "G10wO+KcsyBDbGF1ZGUgQ29kZQc=",
+      "tMs": 332
+    },
+    {
+      "b64": "G1tIDRtbMUIbWzM4OzI7MjE1OzExOTs4N20g4paQG1s0ODsyOzA7MDswbeKWm+KWiOKWiOKWiOKWm+KWiBtbMTJHG1szOW0bWzQ5bRtbMW1DbGF1ZGUgQ29kZRtbMjRHG1syMm0bWzM4OzI7MTUzOzE1MzsxNTNtdjIuMS4yNTgNG1sxQhtbMzg7MjsyMTU7MTE5Ozg3beKWneKWnBtbNDg7MjswOzA7MG3ilojilojilojilojilogbWzQ5beKWiOKWgBtbMTJHG1szODsyOzE1MzsxNTM7MTUzbU9wdXMgNSAoMU0gY29udGV4dCkgwrcgQVBJIFVzYWdlIEJpbGxpbmcNG1sxQhtbMzg7MjsyMTU7MTE5Ozg3bSAg4pad4padIOKWneKWnSAgG1sxMkcbWzM4OzI7MTUzOzE1MzsxNTNtfi9Eb2N1bWVudHMvY2hhdC1vc3MtcHJvamVjdHMvY2hhdC1vc3MvLmNoYXRvc3Mvd29ya3RyZWVzL2NoYXQtb3NzLTRlZGUzNTc1DRtbMTAyQxtbMjVC4pePIGhpZ2ggwrcgL2VmZm9ydA0bWzFCG1szODsyOzEzNjsxMzY7MTM2beKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgA0bWzFCG1szOW3ina/CoBtbMm1UcnkgImZpeCBsaW50IGVycm9ycyING1sxQhtbMjJtG1szODsyOzEzNjsxMzY7MTM2beKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgA==",
+      "tMs": 353
+    },
+    {
+      "b64": "4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSADRtbMkMbWzFCG1szODsyOzI1NTsxOTM7N23imqAgVHJhbnNjcmlwdCBzYXZpbmcgaXMgb2ZmIOKAlCBpbmhlcml0ZWQgQ0xBVURFX0NPREVfQ0hJTERfU0VTU0lPTiBtYXJrZXIbWzM4OzI7MTUzOzE1MzsxNTNtIMK3IHJlc3RhcnQgd2l0aCBDTEFVREVfQ09ERV9GT1JDRV9TRVNTSU9OX1BF4oCmDRtbMkMbWzFCG1szODsyOzI1NTsxOTM7N23ij7Xij7UgYXV0byBtb2RlIG9uG1szODsyOzE1MzsxNTM7MTUzbSAoc2hpZnQrdGFiIHRvIGN5Y2xlKRtbMzltG1szNDsxSBtbMzE7M0gbWz8yNWg=",
+      "tMs": 353
+    },
+    {
+      "b64": "G1s+MHEbW2M=",
+      "tMs": 402
+    },
+    {
+      "b64": "G1s/MjVsG1tIDRtbOTJDG1syOEIbWzM4OzI7MjU1OzEwNzsxMjhtTm90IGxvZ2dlZCBpbiDCtyBSdW4gL2xvZ2luG1szOW0bWzM0OzFIG1szMTszSBtbPzI1aA==",
+      "tMs": 10344
+    },
+    {
+      "b64": "G1s/MTAwNmwbWz8xMDAzbBtbPzEwMDJsG1s/MTAwMGwbWz8yNWgbWzx1G1s/MTA0OWwbWz40bRtbPzEwMDZsG1s/MTAwM2wbWz8xMDAybBtbPzEwMDBsGyhCDxtbPjRtG1s8dRtbPzEwMDRsG1s/MjAzMWwbWz8yMDA0bBtbPzI1aBs3G1tyGzgbWz8yNWgbWz40bRtbPHUbWz8xMDA0bBtbPzIwMzFsG1s/MjAwNGw=",
+      "tMs": 30375
+    }
+  ]
+}
