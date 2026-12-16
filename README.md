@@ -27,69 +27,28 @@ ChatOSS defaults to **`gemma4:12b`**. On first run it suggests the largest `gemm
 
 ## Install
 
-Prebuilt installers for macOS, Windows, and Linux are attached to every tagged release on the
-[**Releases page**](https://github.com/pagecow/chat-oss-releases/releases/latest) — download the file for your
-platform there, or run one of the commands below. Each command pulls the **newest** release automatically.
+Paste one line into a terminal. It downloads the newest release and installs it. These are the same
+scripts shown on [**chatoss.ai/download**](https://chatoss.ai/download).
 
-> Local models run on [**Ollama**](https://ollama.com) — see [Prerequisites](#prerequisites). Ollama Cloud models and your own API keys need no local install.
-
-### macOS (Intel + Apple Silicon)
-
-One universal `.dmg` runs natively on both architectures. This downloads it, copies the app into
-`/Applications`, and cleans up:
+**macOS or Linux**
 
 ```bash
-curl -fL -o /tmp/ChatOSS.dmg \
-  "$(curl -fsSL https://api.github.com/repos/pagecow/chat-oss-releases/releases/latest \
-     | grep -o 'https://[^"]*_universal\.dmg')"
-VOL=$(hdiutil attach -nobrowse /tmp/ChatOSS.dmg | tail -1 | awk '{print $NF}')
-cp -R "$VOL/ChatOSS.app" /Applications/
-hdiutil detach "$VOL" -quiet && rm /tmp/ChatOSS.dmg
+curl -fsSL https://chatoss.ai/install.sh | sh
 ```
 
-The macOS app is signed and notarized, so it opens normally. If macOS still blocks it after a browser
-download, clear the quarantine flag after copying the app:
-
-```bash
-xattr -dr com.apple.quarantine /Applications/ChatOSS.app
-```
-
-### Windows
-
-`curl.exe` ships with Windows 10 and later. In **PowerShell**, download the installer and launch it:
+**Windows** (PowerShell)
 
 ```powershell
-$url = (Invoke-RestMethod https://api.github.com/repos/pagecow/chat-oss-releases/releases/latest).assets |
-  Where-Object name -like '*_x64-setup.exe' | Select-Object -ExpandProperty browser_download_url
-curl.exe -L -o "$env:TEMP\ChatOSS-setup.exe" $url
-& "$env:TEMP\ChatOSS-setup.exe"
+irm https://chatoss.ai/install.ps1 | iex
 ```
 
-The build isn't code-signed, so SmartScreen may warn on first launch — choose **More info → Run anyway**.
-A `.msi` is also attached to each release if you prefer it over the `.exe`.
+Prefer a regular installer? The `.dmg` (macOS), `.exe` and `.msi` (Windows), and `.AppImage`, `.deb` and
+`.rpm` (Linux) are all on the [**Releases page**](https://github.com/pagecow/chat-oss-releases/releases/latest).
 
-### Linux
+The macOS app is signed and notarized, so it opens normally. The Windows build isn't code-signed, so
+SmartScreen may warn on first launch — choose **More info → Run anyway**.
 
-The `.AppImage` is self-contained — download it, mark it executable, and run:
-
-```bash
-curl -fL -o ChatOSS.AppImage \
-  "$(curl -fsSL https://api.github.com/repos/pagecow/chat-oss-releases/releases/latest \
-     | grep -o 'https://[^"]*_amd64\.AppImage')"
-chmod +x ChatOSS.AppImage
-./ChatOSS.AppImage
-```
-
-On Debian/Ubuntu you can install the `.deb` instead:
-
-```bash
-curl -fL -o /tmp/chatoss.deb \
-  "$(curl -fsSL https://api.github.com/repos/pagecow/chat-oss-releases/releases/latest \
-     | grep -o 'https://[^"]*_amd64\.deb')"
-sudo apt install /tmp/chatoss.deb
-```
-
-An `.rpm` is also published for Fedora/RHEL.
+> Local models run on [**Ollama**](https://ollama.com) — see [Prerequisites](#prerequisites). Ollama Cloud models and your own API keys need no local install.
 
 ## Prerequisites
 
@@ -130,7 +89,7 @@ Releases: pushing a `v*` tag triggers the GitHub Actions workflow at
 installers into a draft GitHub Release. The macOS universal build is signed, notarized and attached by
 the maintainer; publishing the release then mirrors it to the public
 [chat-oss-releases](https://github.com/pagecow/chat-oss-releases) repo, which the in-app updater and the
-install commands above read from. See [RELEASE.md](./RELEASE.md).
+install scripts at chatoss.ai read from. See [RELEASE.md](./RELEASE.md).
 
 ## Project Structure
 

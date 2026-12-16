@@ -391,6 +391,13 @@ verifies the `.sig` before installing.
   The `curl -fsSL https://chatoss.ai/install.sh | sh` installer prefers `_universal.dmg` on every Mac, so
   a universal release is what both install paths expect. See RELEASE.md "Cutting a release" for the exact
   commands.
+- **README's Install section = the two website one-liners only** (owner decision 2026-12-16: the old
+  multi-line `curl … | grep -o …` and `Invoke-RestMethod` snippets looked weird). It shows
+  `curl -fsSL https://chatoss.ai/install.sh | sh` (macOS/Linux) and `irm https://chatoss.ai/install.ps1 | iex`
+  (Windows) — the same commands as chatoss.ai/download — so don't bring the long snippets back. Those scripts
+  live in the **website repo** (`chat-oss-web-app/public/install.sh` + `install.ps1`) and pick the release asset
+  by FILENAME — `_universal.dmg` (macOS), `_amd64.AppImage` (Linux x86_64), the first `.exe`/`.msi` (Windows) —
+  so renaming a release asset means updating them there, not the README.
 - **Versioning convention** — Semantic versioning `MAJOR.MINOR.PATCH`, all under major `1`. Keep `MAJOR` at `1` indefinitely (until a future architecture-breaking generation). Use `MINOR` as the monotonically increasing release count — every new release bumps `MINOR` by 1. Use `PATCH` for hotfixes/rebuilds of the same release. Start at `1.0.0`. Example: `1.0.0` → `1.1.0` → `1.2.0` → `1.3.0` → ... → `1.100.0` → ... If a release needs a same-day hotfix: `1.5.0` → `1.5.1`. This lets us ship hundreds of releases while staying "version 1."
 
 - **🔴 AI agents: cut the WHOLE release yourself — complete release checklist.** Every credential the
