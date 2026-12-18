@@ -47,6 +47,12 @@ export interface PrReviewBatch {
     /** Follow-up rounds: the parent message whose box started this round. The round's
      *  columns render under that message, in the conversation's own order. */
     offerMessageId?: string;
+    /** FIRST round only: the last visible parent-chat message when the round was started,
+     *  for a review started MID-conversation (typed in Auto, then switched to PR Review).
+     *  The columns render right after that message — where the setup form stood — instead
+     *  of teleporting to the top of the transcript. Absent on an empty chat (columns at
+     *  the top, as before) and on rounds created before this field existed. */
+    anchorMessageId?: string;
     /** The model the automatic final reviewer runs on. Absent on legacy rounds, which
      *  keep the old behavior of using the parent conversation's model. */
     synthesisModel?: string;

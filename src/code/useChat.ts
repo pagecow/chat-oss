@@ -237,7 +237,7 @@ import { probeApp, formatProbeReport } from '../lib/previewProbe';
 import { emitQuestionAnswered, useQuestionAnswerListener, useRemoteRunStatus } from '../lib/runStatusSync';
 import { appendBlock, gearLine } from './turn/accumulator';
 import { planNextTurn } from './turn/nextTurnGate';
-import { QUIET_ACK } from './quietTurns';
+import { QUIET_ACK, isInvisibleMessage } from './quietTurns';
 import { reportEngineThinking, reportEngineToken } from '../lib/engineProgress';
 import { isCodingSurface, type ChatSurface, type SurfacePrompt, type SurfaceTurn } from '../lib/chatSurfaces';
 import { buildUrlPreamble, extractUrls, fetchUrls } from '../lib/web';
@@ -7011,6 +7011,10 @@ export function useChat({
                 setActiveConversationId(parent.id);
             }
             const parentId = parent.id;
+            // 🔴 A review started MID-conversation (typed in Auto, then switched to PR Review)
+            // anchors to the last visible message already in the chat: its columns render
+            // right there, where the setup form stood — not at the top of the transcript.
+            const anchorMessageId = [...(parent.messages ?? [])].reverse().find((message) => !isInvisibleMessage(message))?.id;
             const agents = setup.reviewers.map((reviewer) => ({
                 ...reviewer,
                 conversationId: startAutomationRun({
@@ -7041,6 +7045,7 @@ export function useChat({
                 startedAt,
                 synthesisModel,
                 ...(synthesisThinkLevel ? { synthesisThinkLevel } : {}),
+                ...(anchorMessageId ? { anchorMessageId } : {}),
                 synthesis: newPrReviewSynthesis(startedAt),
             };
             const withBatch = (conversation: CodeConversation): CodeConversation =>

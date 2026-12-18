@@ -381,6 +381,32 @@ const main = async (): Promise<void> => {
             'the embedded setup uses its own slot class, not the full-height blank-state welcome',
         );
         ok(/Final review & follow-up/.test(chatPane) && chatPane.indexOf('<PrReviewWorkspace') < chatPane.indexOf('turnWindow.visible.map'), 'the final review and follow-up thread render below the parallel findings');
+        // v1.39.2: a review started MID-conversation keeps its columns where the setup form
+        // stood — below the chat that was already there — instead of jumping to the top.
+        ok(
+            /anchorMessageId\?: string/.test(src('code/prReviewBatch.ts')) && /anchorMessageId/.test(engine),
+            'the round records the last visible chat message it was started after (anchorMessageId)',
+        );
+        ok(
+            /!prReviewAnchorId && renderFirstPrReviewRound\(turns\.length > 0\)/.test(chatPane),
+            'a fresh PR Review chat (no anchor) still puts the columns at the top',
+        );
+        ok(
+            /turn\[turn\.length - 1\]\?\.id === prReviewAnchorId &&\s*renderFirstPrReviewRound/.test(chatPane),
+            'a mid-conversation review renders its columns right after the chat it was started from',
+        );
+        ok(
+            /breakAfterPrReviewAnchor = message\.id === prReviewAnchorId/.test(chatPane),
+            'the turn breaks after the anchor so the final review message lands BELOW the columns, not above them',
+        );
+        ok(
+            /const prReviewRoundOrphaned = Boolean\(prReviewAnchorId\) && !historyPending/.test(chatPane),
+            'an anchor that is merely not loaded yet (historyPending) is never mistaken for a deleted one',
+        );
+        ok(
+            /prReviewAnchorAfterHistory && renderFirstPrReviewRound\(true\)/.test(chatPane) && /prReviewRoundOrphaned && renderFirstPrReviewRound\(false\)/.test(chatPane),
+            'the anchored round renders after collapsed history, or at the end when its anchor was edited away',
+        );
         const workspace = src('code/pane/PrReviewWorkspace.tsx');
         ok(/Start PR Review/.test(workspace) && /MAX_PR_REVIEW_MODELS/.test(workspace), 'the setup exposes the Start action and shared three-model cap');
         ok(/engine\.answerConversation\(agent\.conversationId, value\)/.test(workspace), 'a reviewer approval card answers its OWN conversation, not the parent');
@@ -418,7 +444,8 @@ const main = async (): Promise<void> => {
         ok(/engine\.startPrReview\(url, lineup, synthesisModel, synthesisLevel\)/.test(workspace), 'the chosen final-review model and effort are passed to the engine');
         ok(/rememberPrReviewUnifiedModel\(synthesisModel\)/.test(workspace), 'the final-review choice is remembered for the next setup');
         ok(/rememberPrReviewUnifiedEffort\(synthesisThinkLevel\)/.test(workspace), 'the final-review effort is remembered too — only when the user chose one');
-        ok(/synthesisModel,[\s\S]{0,120}synthesis: newPrReviewSynthesis\(startedAt\)/.test(engine), 'the initial round stores its final-review model');
+        ok(/synthesisModel,[\s\S]{0,220}synthesis: newPrReviewSynthesis\(startedAt\)/.test(engine), 'the initial round stores its final-review model');
+        ok(/\.\.\.\(anchorMessageId \? \{ anchorMessageId \} : \{\}\)/.test(engine), 'and the mid-conversation anchor (only when the chat already had messages)');
         ok(/const synthesisThinkLevel = isThinkLevel\(rawSynthesisThinkLevel\) \? rawSynthesisThinkLevel : undefined;/.test(engine) && /synthesisThinkLevel \? \{ synthesisThinkLevel \}/.test(engine), 'and its effort — a real level only, never an unknown string');
         ok(/latest\.synthesisModel \? \{ synthesisModel: latest\.synthesisModel \}/.test(engine), 'follow-up rounds inherit the latest final-review model');
         ok(/latest\.synthesisThinkLevel \? \{ synthesisThinkLevel: latest\.synthesisThinkLevel \}/.test(engine), 'and the latest final-review effort');

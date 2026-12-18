@@ -315,10 +315,17 @@ const CodeChatPane = forwardRef<CodeChatPaneHandle, CodeChatPaneProps>(function 
     // 🔇 Hidden wake user turns and quiet ⏳ acknowledgments are skipped entirely
     // (quietTurns.ts) — engine plumbing must not render as conversation.
     const turns: ChatMessage[][] = [];
+    // 🔴 A review started mid-conversation anchors to the last message already in the chat
+    // (`anchorMessageId`). The turn breaks right AFTER it, so the round's columns — rendered
+    // at that anchor — stay between the earlier chat and the review's own final-review
+    // message (which would otherwise merge into the pre-review turn and land above them).
+    let breakAfterPrReviewAnchor = false;
+    const prReviewAnchorId = showPrReviewWorkspace ? prReviewBatch?.anchorMessageId : undefined;
     for (const message of messages) {
         if (isInvisibleMessage(message)) continue;
-        if (message.role === 'user' || turns.length === 0) turns.push([message]);
+        if (message.role === 'user' || turns.length === 0 || breakAfterPrReviewAnchor) turns.push([message]);
         else turns[turns.length - 1].push(message);
+        breakAfterPrReviewAnchor = message.id === prReviewAnchorId;
     }
 
     // 🔎 A started follow-up round stands under the turn that offered it. If no turn shows it — the
@@ -355,6 +362,40 @@ const CodeChatPane = forwardRef<CodeChatPaneHandle, CodeChatPaneProps>(function 
     });
     // Older history still being READ from disk (only the tail has painted so far).
     const earlierLoading = tailPreview !== null && earlierCount(tailPreview) > 0;
+
+    // 🔴 WHERE THE FIRST ROUND'S COLUMNS GO (v1.39.2). A fresh PR Review chat puts them at the
+    // TOP (they ARE the content). A review started MID-conversation — typed in Auto, then
+    // switched to PR Review — keeps them at the anchor: right after the chat that was already
+    // there, exactly where the setup form stood. Anchor in the collapsed earlier history →
+    // the columns stand right after it; anchor edited/regenerated away → the round moves to
+    // the end, like any orphaned round.
+    const prReviewAnchorVisible =
+        Boolean(prReviewAnchorId) && turnWindow.visible.some((turn) => turn[turn.length - 1]?.id === prReviewAnchorId);
+    const prReviewAnchorInHistory =
+        Boolean(prReviewAnchorId) && turns.some((turn) => turn[turn.length - 1]?.id === prReviewAnchorId);
+    // "Edited/regenerated away" is judged ONLY once the full history is here — a partially
+    // loaded tail (historyPending) must never look like a deleted anchor (same trap as the
+    // orphaned follow-up rounds above).
+    const prReviewRoundOrphaned = Boolean(prReviewAnchorId) && !historyPending && !prReviewAnchorVisible && !prReviewAnchorInHistory;
+    // Anchor above the mounted tail: collapsed earlier history, or history still loading.
+    const prReviewAnchorAfterHistory = Boolean(prReviewAnchorId) && !prReviewAnchorVisible && !prReviewRoundOrphaned;
+    const renderFirstPrReviewRound = (withDivider: boolean) =>
+        showPrReviewWorkspace && prReviewBatch && activeConversation ? (
+            <>
+                <PrReviewWorkspace
+                    parentId={activeConversation.id}
+                    batch={prReviewBatch}
+                    chat={chat}
+                    engine={engine}
+                    onPreview={(content, images) => setPreviewMessage({ content, images })}
+                />
+                {withDivider && (
+                    <div className="code-prreview-followup-divider">
+                        {turns.some((turn) => turn.some((message) => message.role === 'user')) ? 'Final review & follow-up' : 'Final review'}
+                    </div>
+                )}
+            </>
+        ) : null;
 
     // 🔴 A PAUSED TURN IS NEVER ALLOWED BELOW THE FOLD. When the turn stops for
     // the user — an ask_question, a command approval, Launch's "which coding
@@ -687,25 +728,16 @@ const CodeChatPane = forwardRef<CodeChatPaneHandle, CodeChatPaneProps>(function 
                     )
                 ) : (
                     <div className={`code-chat-messages${showPrReviewWorkspace ? ' code-prreview-has-batch' : ''}${hasParallelPrReviewLanes ? ' code-prreview-parallel' : ''}${historyPending ? ' transcript-preview' : ''}`} aria-busy={historyPending || undefined} inert={historyPending || undefined}>
-                        {showPrReviewWorkspace && prReviewBatch && activeConversation && (
-                            <PrReviewWorkspace
-                                parentId={activeConversation.id}
-                                batch={prReviewBatch}
-                                chat={chat}
-                                engine={engine}
-                                onPreview={(content, images) => setPreviewMessage({ content, images })}
-                            />
-                        )}
-                        {showPrReviewWorkspace && turns.length > 0 && (
-                            <div className="code-prreview-followup-divider">
-                                {turns.some((turn) => turn.some((message) => message.role === 'user')) ? 'Final review & follow-up' : 'Final review'}
-                            </div>
-                        )}
+                        {/* No anchor = a fresh PR Review chat: the columns ARE the content, at the top. */}
+                        {!prReviewAnchorId && renderFirstPrReviewRound(turns.length > 0)}
                         <TranscriptEarlier
                             hiddenCount={turnWindow.hiddenCount}
                             loadingHistory={earlierLoading || (historyPending && messages.length === 0)}
                             onShow={turnWindow.showEarlier}
                         />
+                        {/* Anchor scrolled into the collapsed earlier history: the round's
+                            columns stand right after it, before the mounted tail. */}
+                        {prReviewAnchorAfterHistory && renderFirstPrReviewRound(true)}
                         {turnWindow.visible.map((turn, turnIndex) => {
                             const isLastTurn = turnIndex === turnWindow.visible.length - 1;
                             // 🔎 A follow-up review box (offer_follow_up_review) — or, once it
@@ -756,6 +788,9 @@ const CodeChatPane = forwardRef<CodeChatPaneHandle, CodeChatPaneProps>(function 
                                     );
                                 })}
                             </div>
+                            {/* The anchor message's turn just ended: the round's columns stand
+                                right here, where the setup form stood — not at the top. */}
+                            {turn[turn.length - 1]?.id === prReviewAnchorId && renderFirstPrReviewRound(turns.length > 0)}
                             {offerMessage && activeConversation && (
                                 <PrReviewOfferSlot
                                     parent={activeConversation}
@@ -768,6 +803,9 @@ const CodeChatPane = forwardRef<CodeChatPaneHandle, CodeChatPaneProps>(function 
                             </React.Fragment>
                             );
                         })}
+                        {/* The anchor was edited/regenerated away: the round keeps its live
+                            lanes at the END of the transcript, like an orphaned follow-up. */}
+                        {prReviewRoundOrphaned && renderFirstPrReviewRound(false)}
                         {activeConversation &&
                             orphanedPrReviewRounds.map(({ round, roundNumber }) => (
                                 <PrReviewWorkspace

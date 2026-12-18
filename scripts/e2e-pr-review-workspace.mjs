@@ -300,8 +300,13 @@ try {
     await page3.getByRole('button', { name: /^Start PR Review/ }).click();
     await page3.locator('.code-prreview-agent').first().waitFor();
     ok(await page3.locator('.code-prreview-workspace').count(), 'starting the review swaps the setup for the live workspace');
-    ok((await page3.locator('.code-chat-messages').innerText()).includes('switch to main branch'), 'the pre-review conversation stays below the review');
-    ok(/final review & follow-up/i.test(await page3.locator('.code-chat-messages').innerText()), 'and is marked as the final-review/follow-up thread');
+    // v1.39.2: the columns stay where the setup form stood — BELOW the chat that was already
+    // there — instead of jumping to the top of the transcript.
+    const chatTurnBox = await page3.locator('.code-chat-messages .turn').first().boundingBox();
+    const reviewBox = await page3.locator('.code-prreview-workspace').first().boundingBox();
+    ok(Boolean(chatTurnBox && reviewBox && chatTurnBox.y < reviewBox.y), 'the pre-review conversation stays ABOVE the review columns (the review is the next part of the conversation)');
+    ok((await page3.locator('.code-chat-messages').innerText()).includes('switch to main branch'), 'the pre-review conversation is still in the transcript');
+    ok(!/final review & follow-up/i.test(await page3.locator('.code-chat-messages').innerText()), 'the pre-review chat is NOT labelled the final-review/follow-up thread — that divider belongs below the columns, once a final review exists');
     ok(pageErrors3.length === 0, `no page errors during the mid-conversation switch (${pageErrors3.join(' | ')})`);
     await ctx3.close();
 
