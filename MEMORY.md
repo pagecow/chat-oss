@@ -2278,3 +2278,13 @@ rows / 1230px content scrolling in a 601px box.
 - **Root cause:** `CodeChatPane` rendered the first round's `PrReviewWorkspace` unconditionally at the top of the transcript, which is only right for a FRESH PR Review chat (no prior messages).
 - **Fix:** `PrReviewBatch.anchorMessageId` = the last visible parent-chat message when `startPrReview` ran (absent for a fresh chat and for older rounds). In `CodeChatPane`: no anchor → columns at top as before; anchor → columns right after that turn; anchor above the mounted tail (collapsed history OR `historyPending`) → right after `TranscriptEarlier`; anchor edited/regenerated away → at the end like an orphaned round. The turn loop also breaks AFTER the anchor (`breakAfterPrReviewAnchor`) so the final review's hidden-user-message turn does not merge into the pre-review chat turn — otherwise the final review text would render ABOVE the columns.
 - **Trap fixed along the way:** the old e2e assertion in `scripts/e2e-pr-review-workspace.mjs` demanded the pre-review chat be labelled "final review & follow-up". That divider now only renders when there are turns BELOW the columns (it no longer mislabels the pre-existing chat).
+
+## 2026-12-18 19:17:39
+
+## 2026-12-18 — v1.39.2 released (hotfix: mid-conversation PR Review columns jumped to the top)
+
+- Fix commit e385e82, version bump ff1f4bc (tag v1.39.2), pushed on main.
+- Release CI 50351611868 green (prod-parity + Ubuntu + Windows); macOS universal build signed/notarized/stapled on first pass; DMG notarized + stapled manually after the build; packaged self-test PASS.
+- Artifacts: DMG 25,217,206 bytes SHA-256 87096d18d3c77437b5331d38208fb46ee0d83dcf95a1ab502b5432f5a4ccd870; ChatOSS.app.tar.gz 25,705,301 bytes SHA-256 c619b9e5d9771b7f5aebb25ea809f763cf781d4283cf064574b057c2c4a6fb7a.
+- Mirror workflow run 50353843791 green; public channel v1.39.2 has 14 assets; root updater.json has all 4 platforms and every signature verified against the public bytes; fresh public DMG + tarball + mounted DMG all stapler-valid, version 1.39.2, universal (x86_64 arm64), Notarized Developer ID.
+- Note for next time: dist/ is BUILT but the frontend JS is embedded COMPRESSED in the Rust binary, so grepping the .app binary for a UI string finds nothing — verify a UI fix via dist/assets/*.js instead.
