@@ -520,7 +520,7 @@ dependencies = [
 
 [[package]]
 name = "chat-oss"
-version = "1.39.1"
+version = "1.39.2"
 dependencies = [
  "base64 0.22.1",
  "chrono",
