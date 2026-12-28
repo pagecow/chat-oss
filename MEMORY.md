@@ -2288,3 +2288,11 @@ rows / 1230px content scrolling in a 601px box.
 - Artifacts: DMG 25,217,206 bytes SHA-256 87096d18d3c77437b5331d38208fb46ee0d83dcf95a1ab502b5432f5a4ccd870; ChatOSS.app.tar.gz 25,705,301 bytes SHA-256 c619b9e5d9771b7f5aebb25ea809f763cf781d4283cf064574b057c2c4a6fb7a.
 - Mirror workflow run 50353843791 green; public channel v1.39.2 has 14 assets; root updater.json has all 4 platforms and every signature verified against the public bytes; fresh public DMG + tarball + mounted DMG all stapler-valid, version 1.39.2, universal (x86_64 arm64), Notarized Developer ID.
 - Note for next time: dist/ is BUILT but the frontend JS is embedded COMPRESSED in the Rust binary, so grepping the .app binary for a UI string finds nothing — verify a UI fix via dist/assets/*.js instead.
+
+## 2026-12-28 — v1.40.0 released (ban narrowed to xAI only)
+
+- Policy change: the platform-wide ban is now xAI only. `BANNED_AUTHOR_PREFIXES` = `['x-ai/']` (was x-ai/, openai/, meta/, meta-llama/, bytedance-seed/) in `src/lib/cloud.ts` and its Rust mirror in `src-tauri/src/launch.rs`; AGENTS.md + tests updated. Web `/models` filter (`chat-oss-web-app/app/models/catalog-filter.ts`) now hides only `x-ai/` (Grok) + image/video generators — OpenAI, Meta, Meta-Llama, ByteDance Seed list again (verified live on chatoss.ai/models).
+- Commits d438ef0 (ban list), fee4f1b (bump 1.40.0, tag v1.40.0); web app fe34322.
+- Release CI 52323138914 green; macOS universal build signed/notarized/stapled on first pass; DMG notarized + stapled manually; packaged self-test PASS; updater sigs verified from the draft and against the public bytes.
+- Artifacts: DMG 25,219,280 bytes SHA-256 191699934f7b1d7f70ed0d3febd4146fa3a031952dd26645f2d17a08c88cdce2; ChatOSS.app.tar.gz 25,711,612 bytes SHA-256 f8a7710618aac0502810f357951203b606074b15cd82ec20a7a9f5b200cdf557.
+- Mirror workflow run 52327331325 green (auto-fired by the release event); public channel v1.40.0 has 14 assets; root updater.json has all 4 platforms; fresh public tarball + DMG stapler-valid, version 1.40.0, universal (x86_64 arm64), Notarized Developer ID.
