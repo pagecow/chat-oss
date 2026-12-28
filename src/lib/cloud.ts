@@ -200,24 +200,24 @@ export interface CloudModel {
 // Model ids are real OpenRouter slugs ("anthropic/claude-3.5-sonnet").
 
 // ── Banned models ──────────────────────────────────────────────────────────
-// Certain creators are banned platform-wide by owner decision (2026-07-24):
-// they must never appear, be browsed, be saved, or run in ChatOSS — anywhere.
-// OpenRouter model ids are `author/slug`; each banned creator ships every model
-// under its own author prefix (e.g. `x-ai/grok-4.5`, `openai/gpt-5.5`,
-// `meta/llama-4.1`, `meta-llama/llama-4-scout`, `bytedance-seed/uie-1.5`). Matching
-// that prefix is the authoritative signal — it keys off the creator, not a
-// model name that could be reused by another publisher. OpenRouter also marks
-// alias/redirect models with a leading `~` (e.g. `~openai/gpt-5.5`); we strip it
-// before matching so alias variants are banned too. This predicate is the
-// single choke point: every model entry point (catalog fetches, fallback list,
-// saved models, picker, runtime) filters through it.
-const BANNED_AUTHOR_PREFIXES = ['x-ai/', 'openai/', 'meta/', 'meta-llama/', 'bytedance-seed/'];
+// xAI-created models are banned platform-wide by owner decision (2026-07-24;
+// narrowed to xAI only on the owner's later instruction): they must never
+// appear, be browsed, be saved, or run in ChatOSS — anywhere.
+// OpenRouter model ids are `author/slug`; xAI ships every model under its own
+// author prefix (e.g. `x-ai/grok-4.5`). Matching that prefix is the
+// authoritative signal — it keys off the creator, not a model name that could
+// be reused by another publisher. OpenRouter also marks alias/redirect models
+// with a leading `~` (e.g. `~x-ai/grok-4.5`); we strip it before matching so
+// alias variants are banned too. This predicate is the single choke point:
+// every model entry point (catalog fetches, fallback list, saved models,
+// picker, runtime) filters through it.
+const BANNED_AUTHOR_PREFIXES = ['x-ai/'];
 
 export const isBannedModel = (id: string): boolean => {
     const trimmed = (id || '').trim().toLowerCase();
     if (!trimmed) return false;
     // OpenRouter prefixes alias/redirect model ids with `~`; strip it so the
-    // alias variant of a banned creator is caught too (e.g. `~openai/gpt-5.5`).
+    // alias variant of a banned creator is caught too (e.g. `~x-ai/grok-4.5`).
     const normalized = trimmed.startsWith('~') ? trimmed.slice(1) : trimmed;
     return BANNED_AUTHOR_PREFIXES.some((prefix) => normalized.startsWith(prefix));
 };

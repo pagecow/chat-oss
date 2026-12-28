@@ -23,7 +23,7 @@ check('the curated list is non-trivial, banned-creator-free, and larger than the
     assert.equal(LOCKED_CLOUD_PREVIEW_MAX, 5);
     assert.ok(LOCKED_CLOUD_PREVIEW_IDS.length > LOCKED_CLOUD_PREVIEW_MAX, 'spare ids so a retired model degrades gracefully');
     for (const id of LOCKED_CLOUD_PREVIEW_IDS) {
-        assert.ok(!/^(openai|x-ai|meta|meta-llama|bytedance-seed)\//.test(id), `${id} is not a banned creator`);
+        assert.ok(!/^~?x-ai\//.test(id), `${id} is not a banned creator`);
         assert.ok(id.includes('/') && !id.includes(':'), `${id} is an OpenRouter id`);
     }
     assert.equal(new Set(LOCKED_CLOUD_PREVIEW_IDS).size, LOCKED_CLOUD_PREVIEW_IDS.length, 'no duplicates');
@@ -62,10 +62,16 @@ check('a saved model that is also curated appears once', () => {
     assert.equal(rows.length, LOCKED_CLOUD_PREVIEW_MAX);
 });
 
-check('banned creators never appear, even if saved before the ban', () => {
-    const rows = ids(lockedCloudPreview([m('openai/gpt-5.5'), m('~x-ai/grok-4.5'), m('z-ai/glm-5.2')], catalog));
-    assert.ok(!rows.some((id) => id.includes('openai/') || id.includes('x-ai/')));
+check('xAI models never appear, even if saved before the ban', () => {
+    const rows = ids(lockedCloudPreview([m('~x-ai/grok-4.5'), m('z-ai/glm-5.2')], catalog));
+    assert.ok(!rows.some((id) => id.includes('x-ai/')));
     assert.equal(rows[0], 'z-ai/glm-5.2');
+});
+
+check('only x-ai is banned — other creators saved before are shown again', () => {
+    const saved = [m('openai/gpt-5.5'), m('meta/llama-4'), m('bytedance-seed/seed-1-6'), m('z-ai/glm-5.2')];
+    const rows = ids(lockedCloudPreview(saved, catalog));
+    assert.deepEqual(rows.slice(0, 4), ids(saved));
 });
 
 check('the cap is adjustable', () => {

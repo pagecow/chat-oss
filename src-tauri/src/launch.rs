@@ -122,8 +122,9 @@ const MODELS_FILE: &str = "launch-models.json";
 const EFFORT_FILE: &str = "launch-effort.json";
 
 /// Cloud (OpenRouter) creators banned platform-wide — mirrors
-/// BANNED_AUTHOR_PREFIXES in lib/cloud.ts (owner decision, v0.7.6).
-const BANNED_AUTHOR_PREFIXES: [&str; 5] = ["x-ai/", "openai/", "meta/", "meta-llama/", "bytedance-seed/"];
+/// BANNED_AUTHOR_PREFIXES in lib/cloud.ts (owner decision, v0.7.6; narrowed
+/// to xAI only on the owner's later instruction).
+const BANNED_AUTHOR_PREFIXES: [&str; 1] = ["x-ai/"];
 
 /// The canonical launch targets — one per coding CLI, and each id IS its binary
 /// name on PATH (postmortem card 14: an id that drifts from its binary silently
@@ -4928,9 +4929,18 @@ mod tests {
     #[test]
     fn resolve_banned_cloud_models_are_refused() {
         let src = sources("", "[]", "tok");
-        for banned in ["openai/gpt-5", "x-ai/grok-4", "meta/llama-4", "~openai/gpt-5"] {
+        for banned in ["x-ai/grok-4", "~x-ai/grok-4"] {
             let err = resolve_model(banned, &src).unwrap_err();
             assert!(err.contains("not available on ChatOSS"), "id {banned} err: {err}");
+        }
+    }
+
+    #[test]
+    fn only_xai_is_banned_and_other_creators_resolve() {
+        let src = sources("", "[]", "tok");
+        for id in ["openai/gpt-5", "~openai/gpt-5", "meta/llama-4", "meta-llama/llama-4-scout", "bytedance-seed/seed-1-6"] {
+            assert!(!is_banned_cloud_id(id), "id {id} must not be banned");
+            assert!(resolve_model(id, &src).is_ok(), "id {id} should resolve");
         }
     }
 

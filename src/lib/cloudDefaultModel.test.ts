@@ -100,10 +100,20 @@ const checks: Array<[string, () => void]> = [
         () => {
             const bannedCatalog: CloudModel[] = [
                 { id: 'x-ai/grok-4.2', name: 'Grok 4.2', tier: 'max', contextLength: 131072, capabilities: ['thinking', 'tools'] },
-                { id: 'openai/gpt-6', name: 'GPT-6', tier: 'max', contextLength: 262144, capabilities: ['thinking', 'tools'] },
+                { id: '~x-ai/grok-4.2', name: 'Grok 4.2 (latest)', tier: 'max', contextLength: 131072, capabilities: ['thinking', 'tools'] },
                 { id: 'deepseek/deepseek-v4-flash', name: 'DeepSeek V4 Flash', tier: 'plus', contextLength: 131072, capabilities: ['thinking', 'tools'] },
             ];
             assert.equal(cloudDefaultModel('gemma4:12b', [], bannedCatalog, false), 'deepseek/deepseek-v4-flash');
+        },
+    ],
+    [
+        'only x-ai is banned — an OpenAI catalog model is eligible again',
+        () => {
+            const openaiCatalog: CloudModel[] = [
+                { id: 'openai/gpt-6', name: 'GPT-6', tier: 'max', contextLength: 262144, capabilities: ['thinking', 'tools'] },
+                { id: 'deepseek/deepseek-v4-flash', name: 'DeepSeek V4 Flash', tier: 'plus', contextLength: 131072, capabilities: ['thinking', 'tools'] },
+            ];
+            assert.equal(cloudDefaultModel('gemma4:12b', [], openaiCatalog, false), 'openai/gpt-6');
         },
     ],
     [

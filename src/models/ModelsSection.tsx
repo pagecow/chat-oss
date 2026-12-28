@@ -94,7 +94,7 @@ const OLLAMA_SEARCH_URL = 'https://ollama.com/search';
 // Starter user gets the most out of their low-usage allowance. A couple
 // low-draw open models follow as supporting suggestions. Rows not present in
 // the live catalog are skipped at render time, so a stale/missing id degrades
-// silently. Order = display order. (openai/* models are banned platform-wide.)
+// silently. Order = display order. (x-ai/* models are banned platform-wide.)
 const STARTER_PICK_IDS: string[] = [
     'z-ai/glm-5.2',
     'deepseek/deepseek-v4-flash',

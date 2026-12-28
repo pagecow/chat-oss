@@ -14,7 +14,7 @@ import { isBannedModel, type CloudModel } from './cloud';
 // plan unlocks. Ids missing from the live public catalog (/api/models?browse=1)
 // are skipped, so a stale entry degrades silently (the same convention as
 // POPULAR_MODEL_IDS in modelMeta.ts). Snapshot 2026-09-24 — refresh from the
-// catalog's newest flagships occasionally. (openai/, x-ai/, meta/… are banned
+// catalog's newest flagships occasionally. (x-ai/ models are banned
 // platform-wide; isBannedModel filters them regardless.)
 export const LOCKED_CLOUD_PREVIEW_IDS: string[] = [
     'anthropic/claude-fable-5.1',
